@@ -71,9 +71,6 @@ class ViewModelFactoryImpl(ViewModelFactory):
     def __init__(self):
         self.database = SQLiteDatabase()
         self.annotation_datasource = AnnotationDataSource(self.database)
-        self.data_annotation_repository = DataAnnotationRepository(
-            self.annotation_datasource
-        )
 
         self.dir_use_case_factories: dict[str, UseCaseFactory] = {}
         self.in_mem_use_case_factory = UseCaseFactory(InMemAnnotationRepository())

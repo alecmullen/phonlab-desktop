@@ -858,15 +858,6 @@ def closed_databases(main_window: MainWindow) -> list[str]:
     return closed
 
 
-def add_project_document(
-    main_window: MainWindow, dir_path: Path, stem: str = "a"
-) -> DocumentView:
-    vm = main_window.view_model_factory.create(DocumentViewModel, stem, str(dir_path))
-    doc = DocumentView(vm)
-    main_window.tab_widget.addTab(doc, f"{stem}.wav")
-    return doc
-
-
 def test_opening_a_project_closes_every_open_tab_and_the_open_project(
     main_window: MainWindow,
     monkeypatch: pytest.MonkeyPatch,
