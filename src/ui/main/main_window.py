@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
 from core.project.find_project_dir import find_project_dir
 from core.project.scan_project_files import is_audio_file, is_textgrid_file
 from core.settings.app_settings import settings
+from res.constants import PROJECT_MARKER_FILES
 from ui.annotation.component.tier_display_dialog import TierDisplayDialog
 from ui.annotation.component.tier_font_dialog import TierFontDialog
 from ui.annotation.component.tier_search_dialog import TierSearchDialog
@@ -54,7 +55,8 @@ class MainWindow(QMainWindow):
         self.resize(1200, 800)
 
         self.filters = (
-            "Sound files and TextGrids (*.wav *.WAV *.TextGrid *.textgrid *.TEXTGRID)"
+            "Sound files, TextGrids and project files (*.wav *.WAV *.TextGrid "
+            f"*.textgrid *.TEXTGRID {' '.join(PROJECT_MARKER_FILES)})"
         )
         self.splash = None
         self.progress_dialog: QProgressDialog | None = None
@@ -604,10 +606,13 @@ class MainWindow(QMainWindow):
         self.progress_dialog.setValue(state.done)
 
     def open_paths(self, paths: list[str]):
-        """Open what the user chose: a lone directory is a project, anything else is
-        the sound file (and its TextGrid) of a document"""
+        """Open what the user chose: a lone directory, or a project's phonlab.toml or
+        phonlab.db file, is a project; anything else is the sound file (and its
+        TextGrid) of a document"""
         if len(paths) == 1 and Path(paths[0]).is_dir():
             self.open_project(paths[0])
+        elif len(paths) == 1 and Path(paths[0]).name in PROJECT_MARKER_FILES:
+            self.open_project(str(Path(paths[0]).parent))
         else:
             self.open_single_document(paths, self.view_model.dir_path)
 
