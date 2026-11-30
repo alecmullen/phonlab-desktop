@@ -138,3 +138,7 @@ PROJECT_REPORT_EXAMPLES = 8
 
 # -- Legacy Annotation Formats --
 TABLE_PREVIEW_ROWS = 12
+
+# -- Added Information (CSV files) --
+INFORMATION_TOML_KEY = "information"
+WORDS_TOML_KEY = "words"
