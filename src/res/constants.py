@@ -127,6 +127,15 @@ NODE_V_MARGIN = 7
 NODE_H_MARGIN = 5
 POINT_LABEL_WIDTH = 100
 LABEL_HEIGHT_RATIO = 0.8
+# The tints that show whose tier a label is on, one for each talker in turn
+TALKER_TINTS = (
+    (31, 119, 180),
+    (255, 127, 14),
+    (44, 160, 44),
+    (214, 39, 40),
+    (148, 103, 189),
+    (140, 86, 75),
+)
 LABEL_FONT_FAMILY = "Arial"
 LABEL_FONT_SIZE = 16
 SAME_NODE_PIXEL_THRESH = 7

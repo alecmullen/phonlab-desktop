@@ -23,6 +23,7 @@ from res.constants import PROJECT_MARKER_FILES
 from ui.annotation.component.tier_display_dialog import TierDisplayDialog
 from ui.annotation.component.tier_font_dialog import TierFontDialog
 from ui.annotation.component.tier_search_dialog import TierSearchDialog
+from ui.annotation.state.arrange_tiers_state import ArrangeTiersAction
 from ui.annotation.state.tier_display_state import (
     hidden_and_order_from,
     listed_as_plotted,
@@ -389,6 +390,8 @@ class MainWindow(QMainWindow):
             self.sgramview_action.setEnabled(True)
         elif isinstance(state, TierSearchAction):
             self.open_tier_search(state)
+        elif isinstance(state, ArrangeTiersAction):
+            self.arrange_tiers()
 
     def open_tier_search(self, action: TierSearchAction):
         """Show the search window for the tier, which stays open as the user moves
