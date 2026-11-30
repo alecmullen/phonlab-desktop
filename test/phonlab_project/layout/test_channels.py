@@ -7,8 +7,11 @@ from phonlab_project.layout.channels import detect_channels, group_audio
 from phonlab_project.layout.infer_layout import infer_layout
 from phonlab_project.layout.project_layout import (
     ChannelRole,
+    DataFileRole,
+    ProjectLayout,
 )
 from phonlab_project.layout.project_scan import ScannedFile
+from phonlab_project.layout.resolve_recordings import resolve_recordings
 from phonlab_project.layout.scan_project_tree import scan_project_tree
 
 LEFT_RIGHT = (ChannelRole("L", "_L"), ChannelRole("R", "_R"))
@@ -150,6 +153,56 @@ def test_inference_can_be_told_there_are_no_channels(tmp_path: Path):
     assert suggestion.layout.channels == ()
 
 
+def test_channel_recording_gets_its_annotation_data_and_talkers(tmp_path: Path):
+    make_tree(
+        tmp_path,
+        ["s/a_L.wav", "s/a_R.wav", "s/a.TextGrid", "s/a.trk", "s/b_L.wav", "s/b_R.wav"],
+    )
+    layout = ProjectLayout(
+        channels=(ChannelRole("L", "_L", "Ann"), ChannelRole("R", "_R", "Bob")),
+        data_files=(DataFileRole("trk", "", ".trk"),),
+    )
+
+    result = resolve_recordings(scan_project_tree(str(tmp_path)), layout)
+
+    a, b = result.recordings
+    assert a.file_stem == "s/a"
+    assert a.audio_file == "s/a_L.wav"
+    assert a.channel_files == {"L": "s/a_L.wav", "R": "s/a_R.wav"}
+    assert a.channel_talkers == {"L": "Ann", "R": "Bob"}
+    assert a.talkers == ["Ann", "Bob"]
+    assert a.annotation_file == "s/a.TextGrid"
+    assert a.data_files == {"trk": "s/a.trk"}
+    assert b.annotation_file is None
+    assert result.report.n_audio == 2
+    assert result.report.n_audio_files == 4
+    assert result.report.unpaired_audio == ["s/b_L.wav"]
+
+
+def test_channels_without_talker_names_add_no_talkers(tmp_path: Path):
+    make_tree(tmp_path, ["a_L.wav", "a_R.wav"])
+
+    [recording] = resolve_recordings(
+        scan_project_tree(str(tmp_path)), ProjectLayout(channels=LEFT_RIGHT)
+    ).recordings
+
+    assert recording.talkers == []
+    assert recording.channel_talkers == {}
+
+
+def test_filename_template_applies_to_the_name_without_the_channel_suffix(
+    tmp_path: Path,
+):
+    make_tree(tmp_path, ["ab01_L.wav", "ab01_R.wav"])
+
+    [recording] = resolve_recordings(
+        scan_project_tree(str(tmp_path)),
+        ProjectLayout(channels=LEFT_RIGHT, filename_template="{talker:2}{n:d}"),
+    ).recordings
+
+    assert (recording.talkers, recording.fields) == (["ab"], {"n": "01"})
+
+
 # --------------------------- one channel has no ending: rl001.wav and rl001_lar.wav ---------------------------
 
 PLAIN_AND_LAR = (ChannelRole("main", ""), ChannelRole("lar", "_lar"))
@@ -205,3 +258,24 @@ def test_inference_takes_them_as_channels_and_finds_the_rest(tmp_path: Path):
     assert [r.label for r in suggestion.layout.channels] == ["main", "lar"]
     assert suggestion.layout.annotation_ext == ".textgrid"
     assert [c.role.name for c in suggestion.data_file_candidates] == ["trk"]
+
+
+def test_resolving_pairs_the_annotation_with_the_plain_name(tmp_path: Path):
+    make_tree(
+        tmp_path,
+        ["rl001.wav", "rl001_lar.wav", "rl001.TextGrid", "rl002.wav", "rl002_lar.wav"],
+    )
+
+    result = resolve_recordings(
+        scan_project_tree(str(tmp_path)), ProjectLayout(channels=PLAIN_AND_LAR)
+    )
+
+    first, second = result.recordings
+    assert first.file_stem == "rl001"
+    assert first.audio_file == "rl001.wav"
+    assert first.channel_files == {"main": "rl001.wav", "lar": "rl001_lar.wav"}
+    assert first.annotation_file == "rl001.TextGrid"
+    assert second.annotation_file is None
+    assert result.report.n_audio == 2
+    assert result.report.n_audio_files == 4
+    assert result.report.unpaired_audio == ["rl002.wav"]
