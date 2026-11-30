@@ -1,11 +1,13 @@
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 
+from phonlab_project.schema import SCHEMA_VERSION
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session
 
 from core.project.constants import PROJECT_DATABASE_FILENAME
-from data.base.base_entity import BaseEntity
+from data.base.base_entity import ON_DEMAND, BaseEntity
 
 
 class Database:
@@ -28,9 +30,24 @@ class SQLiteDatabase(Database):
     def connect(self, dir_path: str):
         self.dir_path = dir_path
         self.engine = create_engine(
-            f"sqlite:///{Path(dir_path) / PROJECT_DATABASE_FILENAME}", echo=True
+            f"sqlite:///{Path(dir_path) / PROJECT_DATABASE_FILENAME}",
+            # Logging every statement slows large imports down a great deal, so it is
+            # only done when asked for (to see what the app does: PHONLAB_SQL_ECHO=1)
+            echo=os.environ.get("PHONLAB_SQL_ECHO") == "1",
         )
-        BaseEntity.metadata.create_all(self.engine)
+        BaseEntity.metadata.create_all(
+            self.engine,
+            tables=[
+                table
+                for table in BaseEntity.metadata.sorted_tables
+                if not table.info.get(ON_DEMAND)
+            ],
+        )
+        # Mark a database that has no schema version with the current one, so that
+        # scripts reading the file know what to expect of it
+        with self.engine.begin() as connection:
+            if connection.exec_driver_sql("PRAGMA user_version").scalar() == 0:
+                connection.exec_driver_sql(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     def close(self):
         """Close every connection to the database file. The engine reconnects if it is
