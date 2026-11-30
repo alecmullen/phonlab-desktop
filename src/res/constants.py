@@ -12,6 +12,8 @@ TIER_FONTS_KEY = "tier_fonts"
 AUDIO_FILE_SUFFIXES = (".wav",)
 TEXTGRID_FILE_SUFFIXES = (".textgrid",)
 PROJECT_DATABASE_FILENAME = "phonlab.db"
+# Opening either of these opens the directory that holds it as a project
+PROJECT_MARKER_FILES = (PROJECT_FILE_NAME, PROJECT_DATABASE_FILENAME)
 
 # -- Mouse --
 DOUBLE_CLICK_INTERVAL_MS = 250

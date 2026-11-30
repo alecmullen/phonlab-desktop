@@ -434,6 +434,30 @@ def test_select_project_builds_database_from_textgrids_before_opening_files(
     assert a is not None and [type.type for type in a.types] == ["word"]
 
 
+@pytest.mark.parametrize("marker", ["phonlab.toml", "phonlab.db"])
+def test_opening_a_project_file_opens_its_folder_as_a_project(
+    main_window: MainWindow,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    opened: list,
+    marker: str,
+):
+    make_project(tmp_path, "a.wav", database=True)
+    patch_open_dialog(monkeypatch, [str(tmp_path / marker)])
+
+    main_window.select_path_to_open()
+
+    [(files, dir_path)] = opened
+    assert dir_path == str(tmp_path)
+    # the file stem, the audio file and no annotation: what is read from the project
+    assert [tuple(file[:3]) for file in files] == [("a", str(tmp_path / "a.wav"), None)]
+
+
+def test_the_open_dialog_lists_project_files(main_window: MainWindow):
+    assert "phonlab.toml" in main_window.filters
+    assert "phonlab.db" in main_window.filters
+
+
 def test_select_project_with_existing_database_opens_without_reading_textgrids(
     main_window: MainWindow,
     monkeypatch: pytest.MonkeyPatch,
