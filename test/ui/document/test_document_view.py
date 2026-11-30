@@ -1548,6 +1548,7 @@ def test_annotation_shortcut_is_active_while_the_document_is_shown(
     all_plots_view: DocumentView,
 ):
     plot = plot_of(all_plots_view, AnnotationPlot)
+    plot.update_selection_region(0.1, 0.2)
 
     assert all_plots_view.isVisible()
     assert plot.create_label_action.isEnabled()
@@ -1557,6 +1558,7 @@ def test_annotation_shortcut_is_switched_off_when_the_document_is_hidden(
     all_plots_view: DocumentView,
 ):
     plot = plot_of(all_plots_view, AnnotationPlot)
+    plot.update_selection_region(0.1, 0.2)
 
     all_plots_view.hide()
 
@@ -1567,6 +1569,7 @@ def test_annotation_shortcut_comes_back_when_the_document_is_shown_again(
     all_plots_view: DocumentView,
 ):
     plot = plot_of(all_plots_view, AnnotationPlot)
+    plot.update_selection_region(0.1, 0.2)
     all_plots_view.hide()
 
     all_plots_view.show()

@@ -21,7 +21,7 @@ from res.constants import (
 )
 from ui.annotation.annotation_view_model import AnnotationViewModel
 from ui.annotation.state.add_tiers_state import AddTiersAction
-from ui.annotation.state.annotation_selected_state import AnnotationSelectedState
+from ui.annotation.state.annotation_play_state import AnnotationPlayState
 from ui.annotation.state.tier_display_state import TierDisplayState
 from ui.annotation.state.tier_search_state import TierSearchAction
 from ui.base.dependency_factory import ViewModelFactory
@@ -144,8 +144,8 @@ class DocumentViewModel(ViewModel):
     def on_annot_state_changed(self, model: State):
         if isinstance(model, (StatusMessageState, AddTiersAction, TierSearchAction)):
             self.state_changed.emit(model)
-        elif isinstance(model, AnnotationSelectedState):
-            self.select_and_play(model.sel_start, model.sel_end)
+        elif isinstance(model, AnnotationPlayState):
+            self.play_interval(model.start, model.end)
 
     @pyqtSlot(object)
     def on_wave_state_changed(self, model: State):
@@ -726,12 +726,11 @@ class DocumentViewModel(ViewModel):
             return None
         return channel.x[start:end], channel.fs
 
-    def select_and_play(self, sel_start: float, sel_end: float):
-        self.start_selection(sel_start)
-        self.continue_selection(sel_end)
-        self.play_selected_audio()
-
     def play_selected_audio(self):
+        self.play_interval(self.select_state.sel_start, self.select_state.sel_end)
+
+    def play_interval(self, start_time: float, end_time: float):
+        """Play [start_time, end_time) in seconds, leaving the selection alone"""
         channel = self.primary_channel()
         if channel is None:
             self.state_changed.emit(
@@ -739,8 +738,8 @@ class DocumentViewModel(ViewModel):
             )
             return
 
-        start = int(self.select_state.sel_start * channel.fs)
-        end = int(self.select_state.sel_end * channel.fs)
+        start = int(start_time * channel.fs)
+        end = int(end_time * channel.fs)
 
         section = self._playback_section(start, end)
         if section is not None:
