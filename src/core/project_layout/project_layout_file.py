@@ -4,7 +4,9 @@ from typing import Any
 
 import tomli_w
 
+from core.base.use_case_sync import UseCaseSync
 from core.project.constants import LAYOUT_TOML_KEY, LAYOUT_VERSION
+from core.project.corpus import adopt_corpus_description
 from core.project_layout.entity.project_layout import (
     ChannelRole,
     DataFileKind,
@@ -182,3 +184,21 @@ def save_layout(dir_path: str, layout: ProjectLayout) -> None:
     data[LAYOUT_TOML_KEY] = layout_to_dict(layout)
     with open(path, "wb") as f:
         tomli_w.dump(data, f)
+
+
+class LoadProjectLayout(UseCaseSync[ProjectLayout | None]):
+    """The layout saved in the project's phonlab.toml, or None if there is none (see
+    `load_layout`)"""
+
+    def __call__(self, dir_path: str) -> ProjectLayout | None:
+        return load_layout(dir_path)
+
+
+class SaveProjectLayout(UseCaseSync[None]):
+    """Saves the layout in the project's phonlab.toml, keeping its other settings (see
+    `save_layout`), along with the description of the corpus the folder has, if any (see
+    `adopt_corpus_description`)"""
+
+    def __call__(self, dir_path: str, layout: ProjectLayout) -> None:
+        save_layout(dir_path, layout)
+        adopt_corpus_description(dir_path)

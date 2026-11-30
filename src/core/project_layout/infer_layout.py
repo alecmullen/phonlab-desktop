@@ -1,5 +1,6 @@
 from collections import Counter
 
+from core.base.use_case_sync import UseCaseSync
 from core.project.constants import (
     ANNOTATION_COMPANION_EXTENSIONS,
     ANNOTATION_FORMATS,
@@ -179,3 +180,13 @@ def _role_name(suffix: str, ext: str) -> str:
     base = suffix.lstrip("_-.")
     extension = ext.lstrip(".")
     return f"{base}_{extension}" if base and extension else base or extension or "data"
+
+
+class InferLayout(UseCaseSync[LayoutSuggestion]):
+    """Proposes a layout for a scanned project from the evidence in the file tree
+    (see `infer_layout`)"""
+
+    def __call__(
+        self, scan: ProjectScan, channels: tuple[ChannelRole, ...] | None = None
+    ) -> LayoutSuggestion:
+        return infer_layout(scan, channels)

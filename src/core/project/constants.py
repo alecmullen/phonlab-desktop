@@ -74,3 +74,5 @@ TABLE_MAX_HEADER_LINES = 20  # lines to look through for where a table's data be
 PROJECT_FILE_NAME = "phonlab.toml"
 
 PROJECT_DATABASE_FILENAME = "phonlab.db"
+
+TABLE_PREVIEW_ROWS = 12

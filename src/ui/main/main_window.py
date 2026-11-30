@@ -42,6 +42,8 @@ from ui.main.component.open_path_dialog import OpenPathDialog
 from ui.main.component.save_audio_dialog import SaveAudioDialog
 from ui.main.main_view_model import MainViewModel
 from ui.main.state.project_import_state import ProjectImportState
+from ui.project_layout.project_layout_dialog import ProjectLayoutDialog
+from ui.project_layout.project_layout_view_model import ProjectLayoutViewModel
 from ui.spectrogram.state.audio_prepped import AudioPrepped
 
 
@@ -253,12 +255,20 @@ class MainWindow(QMainWindow):
         )
         self.rebuild_action.triggered.connect(self.rebuild_project)
 
+        self.project_layout_action = QAction(self.tr("Project &Layout…"), self)
+        self.project_layout_action.setStatusTip(
+            self.tr("Review how the project's folders and files are organized")
+        )
+        self.project_layout_action.triggered.connect(self.edit_project_layout)
+
         # Project Menu
         if mainMenu is not None:
             projectMenu = mainMenu.addMenu(self.tr("&Project"))
         if projectMenu is not None:
             projectMenu.addAction(self.add_files_action)
             projectMenu.addAction(self.rebuild_action)
+            projectMenu.addSeparator()
+            projectMenu.addAction(self.project_layout_action)
         self.update_project_actions()
 
         self.add_tiers_action = QAction(self.tr("&Add Tiers…"), self)
@@ -493,6 +503,34 @@ class MainWindow(QMainWindow):
         has_project = self.view_model.dir_path is not None
         self.add_files_action.setEnabled(has_project)
         self.rebuild_action.setEnabled(has_project)
+        self.project_layout_action.setEnabled(has_project)
+
+    def review_project_layout(self, dir_path: str, force_review: bool = False) -> bool:
+        """Settle how the project's folders and files are organized, asking the user
+        when there is something to decide, and save it in the project. Returns False
+        if the user cancelled"""
+        layout_view_model = self.view_model_factory.create(
+            ProjectLayoutViewModel, dir_path
+        )
+        try:
+            return ProjectLayoutDialog.review_layout(
+                layout_view_model, self, force_review
+            )
+        except Exception as err:  # noqa: BLE001
+            QMessageBox.critical(self, self.tr("Project Layout"), str(err))
+            return False
+
+    @pyqtSlot()
+    def edit_project_layout(self):
+        """Review the layout of the open project and save it in the project"""
+        dir_path = self.view_model.dir_path
+        if dir_path is None:
+            return
+
+        if self.review_project_layout(dir_path, force_review=True):
+            status_bar = self.statusBar()
+            if status_bar is not None:
+                status_bar.showMessage(self.tr("Project layout saved"), 3000)
 
     @pyqtSlot()
     def add_new_files(self):
