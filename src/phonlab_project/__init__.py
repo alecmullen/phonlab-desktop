@@ -1,18 +1,59 @@
-"""Read and write the project database (`phonlab.db`) that phonlab_desktop makes, and
-read the annotation files that go into it, from a script or a notebook.
+"""Read the project database (`phonlab.db`) that phonlab_desktop makes, and read a single
+annotation file, from a script or a notebook.
 
-The package is meant to move into the phonlab library, so it must not import anything of
-the desktop app (see test/phonlab_project/test_standing_alone.py).
+Reading a project database
+    `open_project`, `Project`, `Column`
 
 Reading an annotation file
     `read_annotation`, `read_tiers`
 
+How a project folder is organized (the `[import]` section of `phonlab.toml`)
+    `ProjectLayout`, `FolderLevel`, `DataFileRole`, `DataFileKind`, `ChannelRole`,
+    `TableFormat`, `ColumnRole`, `TimeUnit`, `load_layout`, `save_layout`
+
+What a project says about the corpus as a whole (the `[corpus]` section)
+    `load_corpus`, `save_corpus`, `read_corpus_description`, `Project.corpus`
+
 Errors
     `ProjectError`
+
+The package is meant to move into the phonlab library, so it must not import anything of
+the desktop app (see test/phonlab_project/test_standing_alone.py).
 """
 
+from phonlab_project.corpus import load_corpus, read_corpus_description, save_corpus
 from phonlab_project.errors import ProjectError
+from phonlab_project.layout.project_layout import (
+    ChannelRole,
+    DataFileKind,
+    DataFileRole,
+    FolderLevel,
+    ProjectLayout,
+)
+from phonlab_project.layout.project_layout_file import load_layout, save_layout
+from phonlab_project.project import Column, Project, open_project
 from phonlab_project.readers.read_annotation import read_annotation
 from phonlab_project.readers.read_tiers import read_tiers
+from phonlab_project.readers.table_format import ColumnRole, TableFormat, TimeUnit
 
-__all__ = ["ProjectError", "read_annotation", "read_tiers"]
+__all__ = [
+    "ChannelRole",
+    "Column",
+    "ColumnRole",
+    "DataFileKind",
+    "DataFileRole",
+    "FolderLevel",
+    "Project",
+    "ProjectError",
+    "ProjectLayout",
+    "TableFormat",
+    "TimeUnit",
+    "load_corpus",
+    "load_layout",
+    "open_project",
+    "read_annotation",
+    "read_corpus_description",
+    "read_tiers",
+    "save_corpus",
+    "save_layout",
+]
