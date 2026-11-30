@@ -1,3 +1,7 @@
+import bisect
+from dataclasses import replace
+from typing import Any
+
 from core.annotation.entity.annotation import (
     Annotation,
     AnnotationLabel,
@@ -5,16 +9,20 @@ from core.annotation.entity.annotation import (
 )
 from core.annotation.entity.tier_label import TierLabel
 from core.annotation.repository.annotation_repository import AnnotationRepository
+from core.inspect_database.entity.table_data import TableData
 from data.annotation.datasource.annotation_datasource import AnnotationDataSource
 from data.annotation.entity.annotation import AnnotationEntity
 from data.annotation.entity.annotation_node import AnnotationNodeEntity
 from data.annotation.mapping.annotation_mapping import (
     entity_to_annotation,
     entity_to_label,
+    entity_to_recording,
     label_to_entity,
     row_to_tier_label,
     type_to_entity,
 )
+from phonlab_project.metadata import MetadataColumn, MetadataTarget
+from phonlab_project.recording import Recording, RecordingUpsertResult
 
 
 class DataAnnotationRepository(AnnotationRepository):
@@ -46,7 +54,20 @@ class DataAnnotationRepository(AnnotationRepository):
 
     def get_annotation_by_id(self, id: int) -> Annotation:
         entity = self.local_datasource.get_annotation_by_id(id)
-        return entity_to_annotation(entity)
+        return self._with_talkers(entity_to_annotation(entity))
+
+    def _with_talkers(self, annotation: Annotation) -> Annotation:
+        """The annotation with the talker of each tier that has one"""
+        talkers = self.local_datasource.read_tier_talkers(annotation.get_id())
+        if not talkers:
+            return annotation
+        return replace(
+            annotation,
+            types=[
+                replace(type, talker=talkers.get(type.get_id()))
+                for type in annotation.types
+            ],
+        )
 
     def list_type_names(self) -> list[str]:
         return self.local_datasource.list_tier_names()
@@ -54,7 +75,7 @@ class DataAnnotationRepository(AnnotationRepository):
     def find_annotation_by_file_stem(self, file_stem: str) -> Annotation | None:
         entity = self.local_datasource.find_annotation_by_file_stem(file_stem)
         if entity is not None:
-            return entity_to_annotation(entity)
+            return self._with_talkers(entity_to_annotation(entity))
         else:
             return None
 
@@ -73,11 +94,17 @@ class DataAnnotationRepository(AnnotationRepository):
     def create_nodes(
         self, annotation_id: int, nodes: list[float], same_threshold: float = 0.0
     ) -> dict[int, float]:
+        # A time that is within the threshold of a node the annotation already has
+        # is that node. The nodes are read once, not looked up for every time.
+        existing = self.local_datasource.list_nodes(annotation_id)
+        existing_times = [node.time for node in existing]
+
         node_entities = []
         for time in nodes:
-            node_entity = self.local_datasource.find_node_by_time(
-                annotation_id, time, same_threshold
-            )
+            node_entity = None
+            idx = bisect.bisect_left(existing_times, time - same_threshold)
+            if idx < len(existing) and existing_times[idx] <= time + same_threshold:
+                node_entity = existing[idx]
             if node_entity is None:
                 node_entity = AnnotationNodeEntity(
                     annotation_id=annotation_id, time=time
@@ -101,6 +128,9 @@ class DataAnnotationRepository(AnnotationRepository):
         for entity in type_entities:
             entity.annotation_id = annotation_id
         self.local_datasource.add_types(type_entities)
+        talkers = {type.type: type.talker for type in types if type.talker}
+        if talkers:
+            self.local_datasource.set_tier_talkers(annotation_id, talkers)
 
     def create_label(self, label: AnnotationLabel, type_id: int) -> AnnotationLabel:
         entity = label_to_entity(label)
@@ -121,3 +151,49 @@ class DataAnnotationRepository(AnnotationRepository):
     ) -> list[TierLabel]:
         rows = self.local_datasource.find_labels_by_tier_name(tier_name, file_stem)
         return [row_to_tier_label(row) for row in rows]
+
+    def upsert_recordings(
+        self, recordings: list[Recording], remove_others: bool = True
+    ) -> RecordingUpsertResult:
+        return self.local_datasource.upsert_recordings(recordings, remove_others)
+
+    def list_recordings(self) -> list[Recording]:
+        channels = self.local_datasource.list_channels()
+        optional = self.local_datasource.read_recording_optional_columns()
+        return [
+            entity_to_recording(
+                entity, channels.get(entity.id, []), optional.get(entity.file_stem)
+            )
+            for entity in self.local_datasource.list_recordings()
+        ]
+
+    def list_talkers(self) -> list[str]:
+        return self.local_datasource.list_talkers()
+
+    def builtin_columns(self, target: MetadataTarget) -> list[str]:
+        return self.local_datasource.builtin_columns(target)
+
+    def add_metadata(
+        self,
+        target: MetadataTarget,
+        columns: list[MetadataColumn],
+        values: dict[str, dict[str, Any]],
+    ) -> int:
+        return self.local_datasource.add_metadata(target, columns, values)
+
+    def read_metadata(self, target: MetadataTarget) -> dict[str, dict[str, Any]]:
+        return self.local_datasource.read_metadata(target)
+
+    def tier_label_counts(self, tier_name: str) -> dict[str, int]:
+        return self.local_datasource.tier_label_counts(tier_name)
+
+    def replace_words(
+        self, columns: list[MetadataColumn], rows: list[tuple[str, dict[str, Any]]]
+    ) -> int:
+        return self.local_datasource.replace_words(columns, rows)
+
+    def list_tables(self) -> list[str]:
+        return self.local_datasource.list_tables()
+
+    def read_table(self, name: str, limit: int) -> TableData:
+        return self.local_datasource.read_table(name, limit)
