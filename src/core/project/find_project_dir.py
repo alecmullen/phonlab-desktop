@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from res.constants import PROJECT_FILE_NAME
+from core.project.constants import PROJECT_FILE_NAME
 
 
 def find_project_dir(file_path: str | Path) -> str | None:

@@ -6,6 +6,7 @@ import tomli_w
 from PyQt6.QtCore import pyqtSlot
 
 from core.project.add_project_files import AddProjectFiles
+from core.project.constants import PROJECT_DATABASE_FILENAME
 from core.project.entity.project_import_result import ProjectImportResult
 from core.project.rebuild_project import RebuildProject
 from core.project.scan_project_files import scan_project_files
@@ -16,7 +17,6 @@ from core.settings.load_tier_layout import LoadTierLayout
 from core.settings.save_display_plan import SaveDisplayPlan
 from core.settings.save_tier_layout import SaveTierLayout
 from core.track_formants.warm_up_formants import WarmUpFormantTracking
-from res.constants import PROJECT_DATABASE_FILENAME
 from ui.base.view_model import ViewModel
 from ui.document.state.plot_layout_state import (
     PlotType,

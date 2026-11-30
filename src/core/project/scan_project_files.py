@@ -1,7 +1,7 @@
 from pathlib import Path
 
+from core.project.constants import AUDIO_FILE_SUFFIXES, TEXTGRID_FILE_SUFFIXES
 from core.project.entity.project_file import ProjectFile
-from res.constants import AUDIO_FILE_SUFFIXES, TEXTGRID_FILE_SUFFIXES
 
 
 def is_audio_file(path: str | Path) -> bool:

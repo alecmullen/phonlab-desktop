@@ -2,7 +2,7 @@ from core.annotation.entity.annotation import (
     AnnotationLabel,
     get_matching_node,
 )
-from res.constants import SAME_NODE_THRESHOLD
+from core.project.constants import SAME_NODE_THRESHOLD
 
 
 def test_annotation_label_defaults_to_empty_text():

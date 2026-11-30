@@ -1,7 +1,7 @@
+from core.project.constants import PROJECT_DATABASE_FILENAME, PROJECT_FILE_NAME
 from ui.document.state.plot_layout_state import PlotType
 
 # -- Settings files --
-PROJECT_FILE_NAME = "phonlab.toml"
 DISPLAY_SECTION = "display"
 PLAN_KEY = "plan"
 HIDDEN_TIERS_KEY = "hidden_tiers"
@@ -9,9 +9,6 @@ TIER_ORDER_KEY = "tier_order"
 TIER_FONTS_KEY = "tier_fonts"
 
 # -- Files --
-AUDIO_FILE_SUFFIXES = (".wav",)
-TEXTGRID_FILE_SUFFIXES = (".textgrid",)
-PROJECT_DATABASE_FILENAME = "phonlab.db"
 # Opening either of these opens the directory that holds it as a project
 PROJECT_MARKER_FILES = (PROJECT_FILE_NAME, PROJECT_DATABASE_FILENAME)
 
@@ -132,5 +129,4 @@ POINT_LABEL_WIDTH = 100
 LABEL_HEIGHT_RATIO = 0.8
 LABEL_FONT_FAMILY = "Arial"
 LABEL_FONT_SIZE = 16
-SAME_NODE_THRESHOLD = 0.005
 SAME_NODE_PIXEL_THRESH = 7
