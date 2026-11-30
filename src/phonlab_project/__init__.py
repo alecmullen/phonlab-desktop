@@ -7,6 +7,10 @@ Reading a project database
 Reading an annotation file
     `read_annotation`, `read_tiers`
 
+Making and updating a project database from files
+    `describe_project`, `import_project`, `add_recordings`, `update_annotations`, and
+    what they return: `ProjectPlan`, `ImportResult`, `Recording`
+
 How a project folder is organized (the `[import]` section of `phonlab.toml`)
     `ProjectLayout`, `FolderLevel`, `DataFileRole`, `DataFileKind`, `ChannelRole`,
     `TableFormat`, `ColumnRole`, `TimeUnit`, `load_layout`, `save_layout`
@@ -15,7 +19,7 @@ What a project says about the corpus as a whole (the `[corpus]` section)
     `load_corpus`, `save_corpus`, `read_corpus_description`, `Project.corpus`
 
 Errors
-    `ProjectError`
+    `ProjectError`, `ImportNeedsReview`
 
 The package is meant to move into the phonlab library, so it must not import anything of
 the desktop app (see test/phonlab_project/test_standing_alone.py).
@@ -23,6 +27,14 @@ the desktop app (see test/phonlab_project/test_standing_alone.py).
 
 from phonlab_project.corpus import load_corpus, read_corpus_description, save_corpus
 from phonlab_project.errors import ProjectError
+from phonlab_project.importer import (
+    ImportNeedsReview,
+    ImportResult,
+    add_recordings,
+    describe_project,
+    import_project,
+    update_annotations,
+)
 from phonlab_project.layout.project_layout import (
     ChannelRole,
     DataFileKind,
@@ -31,10 +43,12 @@ from phonlab_project.layout.project_layout import (
     ProjectLayout,
 )
 from phonlab_project.layout.project_layout_file import load_layout, save_layout
+from phonlab_project.layout.project_plan import ProjectPlan
 from phonlab_project.project import Column, Project, open_project
 from phonlab_project.readers.read_annotation import read_annotation
 from phonlab_project.readers.read_tiers import read_tiers
 from phonlab_project.readers.table_format import ColumnRole, TableFormat, TimeUnit
+from phonlab_project.recording import Recording
 
 __all__ = [
     "ChannelRole",
@@ -43,11 +57,18 @@ __all__ = [
     "DataFileKind",
     "DataFileRole",
     "FolderLevel",
+    "ImportNeedsReview",
+    "ImportResult",
     "Project",
     "ProjectError",
     "ProjectLayout",
+    "ProjectPlan",
+    "Recording",
     "TableFormat",
     "TimeUnit",
+    "add_recordings",
+    "describe_project",
+    "import_project",
     "load_corpus",
     "load_layout",
     "open_project",
@@ -56,4 +77,5 @@ __all__ = [
     "read_tiers",
     "save_corpus",
     "save_layout",
+    "update_annotations",
 ]
