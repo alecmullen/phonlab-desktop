@@ -9,8 +9,6 @@ TIER_ORDER_KEY = "tier_order"
 TIER_FONTS_KEY = "tier_fonts"
 
 # -- Files --
-AUDIO_FILE_SUFFIXES = (".wav",)
-TEXTGRID_FILE_SUFFIXES = (".textgrid",)
 PROJECT_DATABASE_FILENAME = "phonlab.db"
 
 # -- Mouse --
