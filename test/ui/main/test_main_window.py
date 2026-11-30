@@ -1414,6 +1414,7 @@ def test_ctrl_l_reaches_the_annotation_of_the_document_on_screen_only(
     reached: list[DocumentView] = []
     for doc in (first, second):
         plot = next(p for p in doc.document_plots if isinstance(p, AnnotationPlot))
+        plot.update_selection_region(0.1, 0.2)  # Create Label needs a selection
         plot.create_label_action.triggered.connect(lambda *_, d=doc: reached.append(d))
 
     QTest.keyClick(main_window, Qt.Key.Key_L, Qt.KeyboardModifier.ControlModifier)
