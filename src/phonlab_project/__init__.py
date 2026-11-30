@@ -1,5 +1,6 @@
-"""Read the project database (`phonlab.db`) that phonlab_desktop makes, and read a single
-annotation file, from a script or a notebook.
+"""Read the project database (`phonlab.db`) that phonlab_desktop makes, read a single
+annotation file, and make a project database from the files of a folder, from a script
+or a notebook.
 
 Reading a project database
     `open_project`, `Project`, `Column`
@@ -8,8 +9,9 @@ Reading an annotation file
     `read_annotation`, `read_tiers`
 
 Making and updating a project database from files
-    `describe_project`, `import_project`, `add_recordings`, `update_annotations`, and
-    what they return: `ProjectPlan`, `ImportResult`, `Recording`
+    `describe_project`, `import_project`, `add_recordings`, `update_annotations`,
+    `import_talkers`, `import_words`, and what they return: `ProjectPlan`,
+    `ImportResult`, `TableImportResult`, `Recording`
 
 How a project folder is organized (the `[import]` section of `phonlab.toml`)
     `ProjectLayout`, `FolderLevel`, `DataFileRole`, `DataFileKind`, `ChannelRole`,
@@ -20,9 +22,6 @@ What a project says about the corpus as a whole (the `[corpus]` section)
 
 Errors
     `ProjectError`, `ImportNeedsReview`
-
-The package is meant to move into the phonlab library, so it must not import anything of
-the desktop app (see test/phonlab_project/test_standing_alone.py).
 """
 
 from phonlab_project.corpus import load_corpus, read_corpus_description, save_corpus
@@ -49,6 +48,7 @@ from phonlab_project.readers.read_annotation import read_annotation
 from phonlab_project.readers.read_tiers import read_tiers
 from phonlab_project.readers.table_format import ColumnRole, TableFormat, TimeUnit
 from phonlab_project.recording import Recording
+from phonlab_project.tables import TableImportResult, import_talkers, import_words
 
 __all__ = [
     "ChannelRole",
@@ -65,10 +65,13 @@ __all__ = [
     "ProjectPlan",
     "Recording",
     "TableFormat",
+    "TableImportResult",
     "TimeUnit",
     "add_recordings",
     "describe_project",
     "import_project",
+    "import_talkers",
+    "import_words",
     "load_corpus",
     "load_layout",
     "open_project",
