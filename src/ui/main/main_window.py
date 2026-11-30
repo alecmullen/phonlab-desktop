@@ -35,6 +35,8 @@ from ui.annotation.state.tier_search_state import (
 from ui.annotation.tier_search_view_model import TierSearchViewModel
 from ui.base.dependency_factory import ViewModelFactory
 from ui.base.state import State
+from ui.database_view.database_dialog import DatabaseDialog
+from ui.database_view.database_view_model import DatabaseViewModel
 from ui.document.component.overwrite_annotation_dialog import ask_overwrite_annotation
 from ui.document.document_view import DocumentView
 from ui.document.document_view_model import DocumentViewModel
@@ -76,6 +78,7 @@ class MainWindow(QMainWindow):
         )
         self.splash = None
         self.progress_dialog: QProgressDialog | None = None
+        self.database_dialog: DatabaseDialog | None = None
         self.on_import_finished: Callable[[ProjectImportState], None] | None = None
         self.import_title = ""
         self.clipboard: AudioState | None = None
@@ -276,6 +279,14 @@ class MainWindow(QMainWindow):
         )
         self.project_layout_action.triggered.connect(self.edit_project_layout)
 
+        self.inspect_database_action = QAction(
+            self.tr("Inspect Project &Database…"), self
+        )
+        self.inspect_database_action.setStatusTip(
+            self.tr("Look at the tables in the project database")
+        )
+        self.inspect_database_action.triggered.connect(self.inspect_database)
+
         # Project Menu
         if mainMenu is not None:
             projectMenu = mainMenu.addMenu(self.tr("&Project"))
@@ -284,6 +295,7 @@ class MainWindow(QMainWindow):
             projectMenu.addAction(self.rebuild_action)
             projectMenu.addSeparator()
             projectMenu.addAction(self.project_layout_action)
+            projectMenu.addAction(self.inspect_database_action)
         self.update_project_actions()
 
         self.add_tiers_action = QAction(self.tr("&Add Tiers…"), self)
@@ -507,6 +519,10 @@ class MainWindow(QMainWindow):
             self.tier_search_dialog = None
             self.tier_search_dir_path = None
 
+        if self.database_dialog is not None:
+            self.database_dialog.close()
+            self.database_dialog = None
+
         self.view_model.close_project()
         self.save_layout_action.setEnabled(False)
         self.update_project_actions()
@@ -538,6 +554,7 @@ class MainWindow(QMainWindow):
         self.add_files_action.setEnabled(has_project)
         self.rebuild_action.setEnabled(has_project)
         self.project_layout_action.setEnabled(has_project)
+        self.inspect_database_action.setEnabled(has_project)
 
     def review_project_layout(self, dir_path: str, force_review: bool = False) -> bool:
         """Settle how the project's folders and files are organized, asking the user
@@ -873,6 +890,33 @@ class MainWindow(QMainWindow):
                 ImportStageState.READING: self.tr("Reading annotations…"),
             }[state.stage]
         )
+
+    @pyqtSlot()
+    def inspect_database(self):
+        dir_path = self.view_model.dir_path
+        if dir_path is None:
+            return
+
+        view_model = self.view_model_factory.create(DatabaseViewModel, dir_path)
+        try:
+            view_model.prepare()
+        except Exception as err:  # noqa: BLE001
+            QMessageBox.critical(self, self.tr("Project Database"), str(err))
+            return
+
+        if self.database_dialog is not None:
+            self.database_dialog.close()  # one window for the database at a time
+        dialog = DatabaseDialog(view_model, self)
+        # the window deletes itself when it is closed, so it must not be used after
+        dialog.destroyed.connect(
+            lambda _=None, closed=dialog: self.forget_database_dialog(closed)
+        )
+        self.database_dialog = dialog
+        dialog.show()
+
+    def forget_database_dialog(self, dialog: DatabaseDialog):
+        if self.database_dialog is dialog:
+            self.database_dialog = None
 
     def open_paths(self, paths: list[str]):
         """Open what the user chose: a lone directory is a project, anything else is

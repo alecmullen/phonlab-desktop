@@ -144,4 +144,5 @@ INFORMATION_TOML_KEY = "information"
 WORDS_TOML_KEY = "words"
 
 # -- Database Inspection --
+DATABASE_VIEW_ROW_LIMIT = 5000
 WORD_EXAMPLE_UNMATCHED = 8  # unmatched words shown in the word table dialog

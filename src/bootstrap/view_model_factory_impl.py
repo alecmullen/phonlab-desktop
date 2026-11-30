@@ -23,6 +23,7 @@ from core.import_words.import_words import ImportWords
 from core.import_words.match_words import MatchWords
 from core.import_words.save_unmatched_words import SaveUnmatchedWords
 from core.import_words.word_source_file import SaveWordSource
+from core.inspect_database.inspect_database import ListTables, ReadTable
 from core.load_audio.load_audio import LoadAudio
 from core.parse_textgrid.parse_textgrid import ParseTextGrid
 from core.parse_textgrid.write_textgrid import WriteTextGrid
@@ -57,6 +58,7 @@ from ui.annotation.annotation_view_model import AnnotationViewModel
 from ui.annotation.tier_search_view_model import TierSearchViewModel
 from ui.base.dependency_factory import ViewModelFactory
 from ui.base.view_model import ViewModel
+from ui.database_view.database_view_model import DatabaseViewModel
 from ui.document.document_view_model import DocumentViewModel
 from ui.main.main_view_model import MainViewModel
 from ui.metadata_import.metadata_import_view_model import MetadataImportViewModel
@@ -102,6 +104,8 @@ class ViewModelFactoryImpl(ViewModelFactory):
             view_model = self.create_metadata_import_view_model(*args, **kwargs)
         elif view_model_type is WordImportViewModel:
             view_model = self.create_word_import_view_model(*args, **kwargs)
+        elif view_model_type is DatabaseViewModel:
+            view_model = self.create_database_view_model(*args, **kwargs)
 
         if view_model is None:
             raise TypeError(f"No provider method for {view_model_type!s} found")
@@ -233,6 +237,14 @@ class ViewModelFactoryImpl(ViewModelFactory):
             use_case_factory.provide(ListTierNames),
             use_case_factory.provide(SaveUnmatchedWords),
             use_case_factory.provide(SaveWordSource),
+        )
+
+    def create_database_view_model(self, dir_path: str) -> DatabaseViewModel:
+        use_case_factory = self.get_use_case_factory(dir_path)
+
+        return DatabaseViewModel(
+            use_case_factory.provide(ListTables),
+            use_case_factory.provide(ReadTable),
         )
 
     def create_audio_wave_view_model(self, channel_idx: int) -> AudioWaveViewModel:
