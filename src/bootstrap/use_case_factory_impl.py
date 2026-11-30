@@ -13,6 +13,19 @@ from core.annotation.split_label import SplitLabel
 from core.annotation.update_label import UpdateLabel
 from core.annotation.update_node import UpdateNode
 from core.edit_audio.edit_audio import EditAudio
+from core.import_metadata.apply_information_sources import ApplyInformationSources
+from core.import_metadata.import_metadata import ImportMetadata
+from core.import_metadata.information_sources_file import (
+    LoadInformationSources,
+    SaveInformationSource,
+)
+from core.import_metadata.match_metadata import MatchMetadata
+from core.import_metadata.read_metadata_csv import ReadMetadataCsv
+from core.import_words.import_words import ImportWords
+from core.import_words.match_words import MatchWords
+from core.import_words.save_unmatched_words import SaveUnmatchedWords
+from core.import_words.word_source_file import LoadWordSource, SaveWordSource
+from core.inspect_database.inspect_database import ListTables, ReadTable
 from core.load_audio.load_audio import LoadAudio
 from core.parse_textgrid.parse_textgrid import ParseTextGrid
 from core.parse_textgrid.write_textgrid import WriteTextGrid
@@ -74,6 +87,26 @@ class UseCaseFactory:
         self.save_project_layout = SaveProjectLayout()
         self.suggest_talker_names = SuggestTalkerNames()
         self.preview_annotation_table = PreviewAnnotationTable()
+        self.read_metadata_csv = ReadMetadataCsv()
+        self.match_metadata = MatchMetadata(self.annotation_repository)
+        self.import_metadata = ImportMetadata(self.annotation_repository)
+        self.load_information_sources = LoadInformationSources()
+        self.save_information_source = SaveInformationSource()
+        self.match_words = MatchWords(self.annotation_repository)
+        self.import_words = ImportWords(self.annotation_repository)
+        self.save_unmatched_words = SaveUnmatchedWords()
+        self.load_word_source = LoadWordSource()
+        self.save_word_source = SaveWordSource()
+        self.apply_information_sources = ApplyInformationSources(
+            self.load_information_sources,
+            self.read_metadata_csv,
+            self.match_metadata,
+            self.import_metadata,
+            self.load_word_source,
+            self.import_words,
+        )
+        self.list_tables = ListTables(self.annotation_repository)
+        self.read_table = ReadTable(self.annotation_repository)
         self.load_display_plan = LoadDisplayPlan()
         self.save_display_plan = SaveDisplayPlan()
         self.load_tier_layout = LoadTierLayout()
@@ -155,6 +188,32 @@ class UseCaseFactory:
             use_case = self.suggest_talker_names
         if use_case_type is PreviewAnnotationTable:
             use_case = self.preview_annotation_table
+        if use_case_type is ReadMetadataCsv:
+            use_case = self.read_metadata_csv
+        if use_case_type is MatchMetadata:
+            use_case = self.match_metadata
+        if use_case_type is ImportMetadata:
+            use_case = self.import_metadata
+        if use_case_type is LoadInformationSources:
+            use_case = self.load_information_sources
+        if use_case_type is SaveInformationSource:
+            use_case = self.save_information_source
+        if use_case_type is ApplyInformationSources:
+            use_case = self.apply_information_sources
+        if use_case_type is MatchWords:
+            use_case = self.match_words
+        if use_case_type is ImportWords:
+            use_case = self.import_words
+        if use_case_type is SaveUnmatchedWords:
+            use_case = self.save_unmatched_words
+        if use_case_type is LoadWordSource:
+            use_case = self.load_word_source
+        if use_case_type is SaveWordSource:
+            use_case = self.save_word_source
+        if use_case_type is ListTables:
+            use_case = self.list_tables
+        if use_case_type is ReadTable:
+            use_case = self.read_table
         if use_case_type is LoadDisplayPlan:
             use_case = self.load_display_plan
         if use_case_type is SaveDisplayPlan:

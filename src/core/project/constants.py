@@ -76,3 +76,7 @@ PROJECT_FILE_NAME = "phonlab.toml"
 PROJECT_DATABASE_FILENAME = "phonlab.db"
 
 TABLE_PREVIEW_ROWS = 12
+
+INFORMATION_TOML_KEY = "information"
+
+WORDS_TOML_KEY = "words"

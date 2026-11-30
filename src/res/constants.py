@@ -136,3 +136,5 @@ PROJECT_PREVIEW_ROWS = 15
 PROJECT_REPORT_EXAMPLES = 8
 
 # -- Legacy Annotation Formats --
+
+# -- Added Information (CSV files) --

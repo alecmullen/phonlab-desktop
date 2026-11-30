@@ -2,6 +2,7 @@ import csv
 import io
 from pathlib import Path
 
+from core.base.use_case_sync import UseCaseSync
 from core.import_metadata.entity.metadata_table import MetadataTable
 
 DELIMITERS = ",;\t|"
@@ -43,3 +44,11 @@ def _unique_headers(raw: list[str]) -> list[str]:
             unique = f"{name} ({number})"
         headers.append(unique)
     return headers
+
+
+class ReadMetadataCsv(UseCaseSync[MetadataTable]):
+    """Reads a CSV file whose first row names the columns (see `read_metadata_csv`).
+    Raises ValueError if the file has no rows."""
+
+    def __call__(self, path: str) -> MetadataTable:
+        return read_metadata_csv(path)
