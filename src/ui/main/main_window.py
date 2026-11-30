@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from PyQt6.QtCore import QSize, Qt, pyqtSlot
@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import (
 )
 
 from core.project.find_project_dir import find_project_dir
-from core.project.scan_project_files import is_audio_file, is_textgrid_file
+from core.project.scan_project_files import is_annotation_file, is_audio_file
 from core.settings.app_settings import settings
 from res.constants import PROJECT_MARKER_FILES
 from ui.annotation.component.tier_display_dialog import TierDisplayDialog
@@ -37,11 +37,13 @@ from ui.document.component.overwrite_annotation_dialog import ask_overwrite_anno
 from ui.document.document_view import DocumentView
 from ui.document.document_view_model import DocumentViewModel
 from ui.document.state.audio_channel_state import AudioState
-from ui.main.component.open_audio_dialog import OpenAudioDialog
+from ui.main.component.open_audio_dialog import DEFAULT_SAMPLE_RATE, OpenAudioDialog
 from ui.main.component.open_path_dialog import OpenPathDialog
 from ui.main.component.save_audio_dialog import SaveAudioDialog
 from ui.main.main_view_model import MainViewModel
-from ui.main.state.project_import_state import ProjectImportState
+from ui.main.state.audio_open_options import AudioOpenOptionsState, ChannelMode
+from ui.main.state.openable_file import OpenableFile
+from ui.main.state.project_import_state import ImportStageState, ProjectImportState
 from ui.project_layout.project_layout_dialog import ProjectLayoutDialog
 from ui.project_layout.project_layout_view_model import ProjectLayoutViewModel
 from ui.spectrogram.state.audio_prepped import AudioPrepped
@@ -63,6 +65,7 @@ class MainWindow(QMainWindow):
         self.splash = None
         self.progress_dialog: QProgressDialog | None = None
         self.on_import_finished: Callable[[ProjectImportState], None] | None = None
+        self.import_title = ""
         self.clipboard: AudioState | None = None
         self.clip_counters: dict[str, int] = {}
         self.tier_search_dialog: TierSearchDialog | None = None
@@ -410,19 +413,30 @@ class MainWindow(QMainWindow):
 
     def open_project_document(self, file_stem: str) -> DocumentView | None:
         dir_path = self.view_model.dir_path
-        audio_file = Path(dir_path or "") / f"{file_stem}.wav"
-        if dir_path is None or not audio_file.exists():
+        project_file = next(
+            (
+                file
+                for file in (self.view_model.project_files() if dir_path else [])
+                if file.file_stem == file_stem
+            ),
+            None,
+        )
+        if (
+            dir_path is None
+            or project_file is None
+            or not Path(project_file.audio_file).exists()
+        ):
             QMessageBox.information(
                 self,
                 self.tr("Search in Tier"),
                 self.tr("Cannot open the audio file for this match: {}").format(
-                    audio_file
+                    Path(dir_path or "") / f"{file_stem}.wav"
                 ),
             )
             return None
 
         # The annotation is already in the project database, so no TextGrid is given
-        self.open_files([(file_stem, str(audio_file), None)], dir_path)
+        self.open_files([project_file._replace(annotation_file=None)], dir_path)
         return self.find_document(file_stem)
 
     def open_project(self, dir_path: str):
@@ -432,9 +446,7 @@ class MainWindow(QMainWindow):
             answer = QMessageBox.question(
                 self,
                 self.tr("Initialize Project"),
-                self.tr(
-                    "No phonlab.toml found. Initialize phonlab project at {}?"
-                ).format(dir_path),
+                self.tr("Make a project out of this folder?"),
             )
             if answer != QMessageBox.StandardButton.Yes:
                 self.select_path_to_open()
@@ -449,10 +461,15 @@ class MainWindow(QMainWindow):
             self.view_model.init_toml()
 
         if self.view_model.is_new_project():
-            # First time here: build the project database from every TextGrid
+            # First time here: settle how the project is organized, then build the
+            # project database from its files
+            if not self.review_project_layout(dir_path):
+                self.close_project()
+                return
             self.run_project_import(
                 self.view_model.add_project_files,
                 lambda state: self.open_new_project(dir_path, state),
+                self.tr("Importing the project database"),
             )
         else:
             self.open_project_files(dir_path)
@@ -483,18 +500,23 @@ class MainWindow(QMainWindow):
         self.update_project_actions()
 
     def open_project_files(self, dir_path: str):
-        """Open the project's audio files. TextGrids are not read: once a project has
-        a database it holds the annotations, and Project > Rebuild re-reads them"""
+        """Open the project's audio files. Annotation files are not read: once a project
+        has a database it holds the annotations, and Project > Rebuild re-reads them"""
         files = [
-            (file_stem, audio_file, None)
-            for file_stem, audio_file, _ in self.view_model.project_files()
+            file._replace(annotation_file=None)
+            for file in self.view_model.project_files()
         ]
         self.open_files(files, dir_path)
 
     def open_new_project(self, dir_path: str, state: ProjectImportState):
+        """Report what was found in the new project's annotation files, then open its files"""
         if len(state.failed) > 0:
             QMessageBox.warning(
-                self, self.tr("Project"), self.describe_import(state, rebuilt=False)
+                self, self.tr("Project"), self.describe_new_project(state)
+            )
+        elif state.total > 0:
+            QMessageBox.information(
+                self, self.tr("Project"), self.describe_new_project(state)
             )
         self.open_project_files(dir_path)
 
@@ -522,21 +544,34 @@ class MainWindow(QMainWindow):
 
     @pyqtSlot()
     def edit_project_layout(self):
-        """Review the layout of the open project and save it in the project"""
+        """Review the layout, then bring the project database up to date with it"""
         dir_path = self.view_model.dir_path
         if dir_path is None:
             return
 
-        if self.review_project_layout(dir_path, force_review=True):
-            status_bar = self.statusBar()
-            if status_bar is not None:
-                status_bar.showMessage(self.tr("Project layout saved"), 3000)
+        if not self.review_project_layout(dir_path, force_review=True):
+            return
+
+        self.run_project_import(
+            self.view_model.add_project_files,
+            lambda state: self.finish_project_update(
+                state, self.tr("The project layout has been applied.")
+            ),
+            self.tr("Applying the project layout"),
+        )
 
     @pyqtSlot()
     def add_new_files(self):
+        def headline(state: ProjectImportState) -> str:
+            if state.registered == 0 and len(state.imported) == 0:
+                return self.tr("There are no new annotations to add.")
+            return self.tr("Added {} new files and read {} annotation files.").format(
+                state.registered, len(state.imported)
+            )
+
         self.run_project_import(
             self.view_model.add_project_files,
-            lambda state: self.finish_project_update(state, rebuilt=False),
+            lambda state: self.finish_project_update(state, headline(state)),
         )
 
     @pyqtSlot()
@@ -557,19 +592,25 @@ class MainWindow(QMainWindow):
 
         self.run_project_import(
             self.view_model.rebuild_project,
-            lambda state: self.finish_project_update(state, rebuilt=True),
+            lambda state: self.finish_project_update(
+                state, self.tr("The project database has been rebuilt.")
+            ),
+            self.tr("Rebuilding the project database"),
         )
 
     def run_project_import(
         self,
         start: Callable[[], None],
         on_finished: Callable[[ProjectImportState], None],
+        title: str = "",
     ):
         self.on_import_finished = on_finished
+        self.import_title = title or self.tr("Updating the project database")
         start()
 
-    def finish_project_update(self, state: ProjectImportState, rebuilt: bool):
-        """Show the database's current annotations in the open tabs, and report"""
+    def finish_project_update(self, state: ProjectImportState, headline: str):
+        """Show the database's current annotations in the open tabs, and report: the
+        headline, and what went wrong, if anything"""
         for index in range(self.tab_widget.count()):
             doc = self.tab_widget.widget(index)
             if isinstance(doc, DocumentView):
@@ -578,35 +619,42 @@ class MainWindow(QMainWindow):
         QMessageBox.information(
             self,
             self.tr("Project"),
-            self.describe_import(state, rebuilt),
+            "\n".join(
+                [
+                    headline,
+                    *self.describe_information(state),
+                    *self.describe_failures(state),
+                ]
+            ),
         )
 
-    def describe_import(self, state: ProjectImportState, rebuilt: bool) -> str:
-        if rebuilt:
-            lines = [
-                self.tr("Rebuilt the project database from {} TextGrids.").format(
-                    len(state.imported)
-                )
-            ]
-            if state.backup is not None:
-                lines.append(
-                    self.tr("The previous database was saved as {}.").format(
-                        Path(state.backup).name
-                    )
-                )
-        else:
-            lines = [
-                self.tr("Added {} new files and read {} TextGrids.").format(
-                    state.registered, len(state.imported)
-                )
-            ]
-        if len(state.failed) > 0:
-            lines.append(
-                self.tr("Could not read the TextGrid for: {}").format(
-                    ", ".join(state.failed)
-                )
+    def describe_information(self, state: ProjectImportState) -> list[str]:
+        """What went wrong when a rebuild added the information from CSV files again"""
+        if len(state.information_failed) == 0:
+            return []
+        return [
+            self.tr(
+                "Could not add the information from {}: the file is missing or no "
+                "longer fits the project."
+            ).format(", ".join(state.information_failed))
+        ]
+
+    def describe_new_project(self, state: ProjectImportState) -> str:
+        lines = [
+            self.tr("Found {} annotation files and built the project database.").format(
+                state.total
             )
-        return "\n".join(lines)
+        ]
+        return "\n".join(lines + self.describe_failures(state))
+
+    def describe_failures(self, state: ProjectImportState) -> list[str]:
+        if len(state.failed) == 0:
+            return []
+        return [
+            self.tr("Could not read the annotation file for: {}").format(
+                ", ".join(state.failed)
+            )
+        ]
 
     @pyqtSlot(object)
     def on_view_model_state_changed(self, state: State):
@@ -634,14 +682,54 @@ class MainWindow(QMainWindow):
             on_finished(state)
 
     def show_import_progress(self, state: ProjectImportState):
-        if self.progress_dialog is None:
-            self.progress_dialog = QProgressDialog(
-                self.tr("Reading TextGrids…"), "", 0, state.total, self
+        """Tells the user what the long run of building the database is doing: which
+        step, and while annotation files are read, how far along and which file"""
+        dialog = self.progress_dialog
+        if dialog is None:
+            dialog = QProgressDialog("", "", 0, 0, self)
+            dialog.setWindowTitle(self.import_title)
+            dialog.setCancelButton(None)
+            dialog.setWindowModality(Qt.WindowModality.WindowModal)
+            dialog.setAutoClose(False)
+            dialog.setAutoReset(False)
+            dialog.setMinimumDuration(0)
+            dialog.setMinimumWidth(460)
+            self.progress_dialog = dialog
+
+        if state.stage is ImportStageState.READING and state.total > 0:
+            dialog.setRange(0, state.total)
+            dialog.setValue(state.done)
+            # Always two lines: a box that has shrunk to one line (between two files)
+            # does not grow again for the next file's name
+            dialog.setLabelText(
+                self.tr("Reading annotations: {} of {} done").format(
+                    state.done, state.total
+                )
+                + "\n"
+                + (
+                    self.tr("Now reading {}").format(state.current)
+                    if state.current
+                    else " "
+                )
             )
-            self.progress_dialog.setCancelButton(None)
-            self.progress_dialog.setWindowModality(Qt.WindowModality.WindowModal)
-            self.progress_dialog.setMinimumDuration(500)
-        self.progress_dialog.setValue(state.done)
+            return
+
+        # steps whose length is not known show a busy indicator
+        dialog.setRange(0, 0)
+        dialog.setLabelText(
+            {
+                ImportStageState.SCANNING: self.tr(
+                    "Looking through the project's files…"
+                ),
+                ImportStageState.REGISTERING: self.tr(
+                    "Recording the files in the database…"
+                ),
+                ImportStageState.INFORMATION: self.tr(
+                    "Adding information from the CSV files…"
+                ),
+                ImportStageState.READING: self.tr("Reading annotations…"),
+            }[state.stage]
+        )
 
     def open_paths(self, paths: list[str]):
         """Open what the user chose: a lone directory, or a project's phonlab.toml or
@@ -660,12 +748,12 @@ class MainWindow(QMainWindow):
         is closed. If it is in another project, that project is opened, and if
         not, then the document if opened on its own"""
         audio_files = [name for name in filenames if is_audio_file(name)]
-        annotation_files = [name for name in filenames if is_textgrid_file(name)]
+        annotation_files = [name for name in filenames if is_annotation_file(name)]
         if len(audio_files) == 0:
             raise ValueError(self.tr("Please include a .wav file"))
         if len(audio_files) > 1 or len(annotation_files) > 1:
             raise ValueError(
-                self.tr("Cannot select more than one .wav file and one .TextGrid file")
+                self.tr("Cannot select more than one .wav file and one annotation file")
             )
 
         audio_file = audio_files[0]
@@ -687,6 +775,12 @@ class MainWindow(QMainWindow):
 
         self.open_files([(file_stem, audio_file, annotation_file)], dir)
 
+    def close_splash(self):
+        """Take the splash card away; it is only for the start, when nothing is open"""
+        if self.splash is not None:
+            self.splash.close()
+            self.splash = None
+
     @pyqtSlot()
     def select_path_to_open(self):
         """Ask for a project directory or sound files, starting in the open project"""
@@ -699,6 +793,8 @@ class MainWindow(QMainWindow):
         if len(paths) == 0:
             return
 
+        # the card would stay on top of the progress box of a project being built
+        self.close_splash()
         try:
             self.open_paths(paths)
         except ValueError as err:
@@ -706,13 +802,17 @@ class MainWindow(QMainWindow):
             self.select_path_to_open()
 
     def open_files(
-        self, paired_files: list[tuple[str, str, str | None]], dir_path: str | None
+        self,
+        paired_files: Sequence[tuple[str, str, str | None] | OpenableFile],
+        dir_path: str | None,
     ):
         """Open as audio file in separate tabs. paired_files is a list of tuples in the format
         (file_stem, audio_file, annotation_file), where file_stem is the path to the audio file,
         minus the suffix (relative path for project, absolute for ad-hoc single document
         editing). audio_file and annotation_file are the absolute paths to the respective .wav
-        and .TextGrid files"""
+        and .TextGrid files. A recording stored as one audio file per channel has a fourth
+        element: the absolute paths of those files, in channel order, which are opened as the
+        channels of one document"""
 
         self.view_model.set_dir_path(dir_path)
         self.save_layout_action.setEnabled(dir_path is not None)
@@ -721,16 +821,30 @@ class MainWindow(QMainWindow):
         # Set by a "to all" answer, so the user is asked at most once per call
         overwrite_all: bool | None = None
 
-        for idx, (file_stem, audio_file, annotation_file) in enumerate(paired_files):
+        for idx, (file_stem, audio_file, annotation_file, *rest) in enumerate(
+            paired_files
+        ):
             if idx > 4:
                 return
-            options = OpenAudioDialog.get_options(audio_file, self)
+            channel_files = list(rest[0]) if rest else []
+            if channel_files:
+                n_channels = len(channel_files)
+                options = AudioOpenOptionsState(
+                    target_fs=DEFAULT_SAMPLE_RATE,
+                    channel_mode=(
+                        ChannelMode.STEREO
+                        if n_channels == 2
+                        else ChannelMode.MULTICHANNEL
+                    ),
+                    retained_channels=list(range(n_channels)),
+                    primary_channel=0,
+                )
+            else:
+                options = OpenAudioDialog.get_options(audio_file, self)
             if options is None:
                 return
 
-            if self.splash is not None:
-                self.splash.close()
-                self.splash = None
+            self.close_splash()
 
             # Create new document
             doc_view_model = self.view_model_factory.create(
@@ -740,7 +854,9 @@ class MainWindow(QMainWindow):
             doc_view_model.set_plots(self.view_model.display_plan)
             self.apply_tier_display(doc_view_model)
             doc = DocumentView(doc_view_model)
-            doc.origin_name = Path(audio_file).name
+            doc.origin_name = (
+                Path(file_stem).name if channel_files else Path(audio_file).name
+            )
             doc.origin_path = audio_file
 
             # Add tab with shortened filename
@@ -750,7 +866,7 @@ class MainWindow(QMainWindow):
             self.tab_widget.setTabToolTip(index, audio_file)
 
             # Load the audio file
-            doc.load_audio(audio_file, options)
+            doc.load_audio(channel_files or audio_file, options)
 
             if annotation_file is None:
                 continue

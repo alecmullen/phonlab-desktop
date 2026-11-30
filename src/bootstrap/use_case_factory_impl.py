@@ -87,6 +87,15 @@ class UseCaseFactory:
         self.save_project_layout = SaveProjectLayout()
         self.suggest_talker_names = SuggestTalkerNames()
         self.preview_annotation_table = PreviewAnnotationTable()
+        self.list_tables = ListTables(self.annotation_repository)
+        self.read_table = ReadTable(self.annotation_repository)
+        self.load_display_plan = LoadDisplayPlan()
+        self.save_display_plan = SaveDisplayPlan()
+        self.load_tier_layout = LoadTierLayout()
+        self.save_tier_layout = SaveTierLayout()
+        self.add_project_files = AddProjectFiles(
+            self.annotation_repository, self.parse_textgrid
+        )
         self.read_metadata_csv = ReadMetadataCsv()
         self.match_metadata = MatchMetadata(self.annotation_repository)
         self.import_metadata = ImportMetadata(self.annotation_repository)
@@ -105,17 +114,10 @@ class UseCaseFactory:
             self.load_word_source,
             self.import_words,
         )
-        self.list_tables = ListTables(self.annotation_repository)
-        self.read_table = ReadTable(self.annotation_repository)
-        self.load_display_plan = LoadDisplayPlan()
-        self.save_display_plan = SaveDisplayPlan()
-        self.load_tier_layout = LoadTierLayout()
-        self.save_tier_layout = SaveTierLayout()
-        self.add_project_files = AddProjectFiles(
-            self.annotation_repository, self.parse_textgrid
-        )
         self.rebuild_project = RebuildProject(
-            self.annotation_repository, self.add_project_files
+            self.annotation_repository,
+            self.add_project_files,
+            self.apply_information_sources,
         )
         self.close_project = CloseProject(self.annotation_repository)
 
