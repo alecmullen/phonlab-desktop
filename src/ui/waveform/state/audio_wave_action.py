@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+
 from ui.base.state import State
 
 
@@ -23,3 +25,8 @@ class AudioReverseAction(State):
 
 class AudioRevertToOriginalAction(State):
     pass
+
+
+@dataclass(frozen=True)
+class PlaybackSpeedAction(State):
+    speed: float

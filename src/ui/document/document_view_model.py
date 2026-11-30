@@ -15,6 +15,7 @@ from core.save_audio.save_audio import SaveAudio
 from core.transform_audio.filter_audio import FilterAudio, FilterSpec
 from core.transform_audio.prep_audio import PrepAudio
 from res.constants import (
+    DEFAULT_PLAYBACK_SPEED,
     DEFAULT_WINDOW_LENGTH,
     LATENCY_WARNING_THRESHOLD_S,
     MAX_UNDO_HISTORY,
@@ -58,6 +59,7 @@ from ui.waveform.state.audio_wave_action import (
     AudioReverseAction,
     AudioRevertToOriginalAction,
     AudioScaleAction,
+    PlaybackSpeedAction,
 )
 from ui.waveform.state.audio_wave_state import to_audio_wave_state
 from ui.waveform.state.channel_active_state import ChannelActiveState
@@ -91,6 +93,7 @@ class DocumentViewModel(ViewModel):
         # Whether this document's tab is on screen (see set_shown)
         self.is_shown = True
         self.playback_state = PlaybackState()
+        self.playback_speed = DEFAULT_PLAYBACK_SPEED
         self.mark_state: MarkState = MarkState()
         self.audio_loaded_state: AudioLoaded = AudioLoaded()
 
@@ -162,6 +165,8 @@ class DocumentViewModel(ViewModel):
             self.reverse_audio()
         elif isinstance(model, AudioRevertToOriginalAction):
             self.revert_to_original()
+        elif isinstance(model, PlaybackSpeedAction):
+            self.set_playback_speed(model.speed)
         if isinstance(model, DeleteChannelState):
             self.delete_channel(model.idx)
         if isinstance(model, ChannelActiveState):
@@ -462,6 +467,8 @@ class DocumentViewModel(ViewModel):
             except TypeError:
                 pass
             audio_wave_view_model.state_changed.connect(self.on_wave_state_changed)
+            if audio_wave_view_model.playback_speed_state.speed != self.playback_speed:
+                audio_wave_view_model.set_playback_speed(self.playback_speed)
 
     def update_annotation_state(self):
         primary_channel = self.primary_channel()
@@ -492,7 +499,13 @@ class DocumentViewModel(ViewModel):
             self.state_changed.emit(self.playback_state)
 
         self.audio_player.playback_poll.connect(on_poll)
-        self.audio_player.play(x, fs, start / fs)
+        self.audio_player.play(x, fs, start / fs, self.playback_speed)
+
+    def set_playback_speed(self, speed: float):
+        """Applies to the next playback; audio already playing is unaffected."""
+        self.playback_speed = speed
+        for audio_wave_view_model in self.audio_wave_view_models:
+            audio_wave_view_model.set_playback_speed(speed)
 
     def stop_audio(self):
         self.audio_player.stop()

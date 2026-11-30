@@ -1,8 +1,16 @@
 import pyqtgraph as pg
 from PyQt6.QtCore import QSignalBlocker, Qt, QTimer, pyqtSlot
-from PyQt6.QtWidgets import QCheckBox, QGraphicsProxyWidget, QPushButton, QWidget
+from PyQt6.QtGui import QAction, QActionGroup
+from PyQt6.QtWidgets import (
+    QCheckBox,
+    QGraphicsProxyWidget,
+    QMenu,
+    QPushButton,
+    QWidget,
+)
 from pyqtgraph import PlotDataItem
 
+from res.constants import PLAYBACK_SPEEDS
 from ui.base.state import State
 from ui.common.context_menu_hint import ContextMenuHintAction
 from ui.common.document_plot import DocumentPlot
@@ -11,6 +19,7 @@ from ui.waveform.component.delete_channel_dialog import DeleteChannelDialog
 from ui.waveform.state.audio_wave_range_state import AudioWaveScaleState
 from ui.waveform.state.audio_wave_state import AudioWaveState
 from ui.waveform.state.channel_active_state import ChannelActiveState
+from ui.waveform.state.playback_speed_state import PlaybackSpeedState
 
 ACTIVE_PEN = pg.mkPen("b")
 INACTIVE_PEN = pg.mkPen((160, 160, 160))
@@ -95,6 +104,8 @@ class AudioWavePlot(DocumentPlot):
             self.update_y_range(model.scaled_y_max)
         if isinstance(model, ChannelActiveState):
             self._apply_active_state(model.is_active)
+        if isinstance(model, PlaybackSpeedState):
+            self._apply_playback_speed(model.speed)
 
     def _setup_menu(self):
         self.audio_info_action = ContextMenuHintAction(
@@ -130,6 +141,32 @@ class AudioWavePlot(DocumentPlot):
             self.revert_action,
         ):
             self.getViewBox().menu.addAction(action)
+
+        self._setup_playback_speed_menu()
+
+    def _setup_playback_speed_menu(self):
+        self.playback_speed_menu = QMenu(self.tr("Playback Speed"), parent=None)
+        self.playback_speed_group = QActionGroup(self.playback_speed_menu)
+        self.playback_speed_group.setExclusive(True)
+        self.playback_speed_actions: dict[float, QAction] = {}
+
+        for speed in PLAYBACK_SPEEDS:
+            action = QAction(f"{speed:g}\u00d7", self.playback_speed_menu)
+            action.setCheckable(True)
+            action.triggered.connect(
+                lambda _checked=False, s=speed: self.view_model.select_playback_speed(s)
+            )
+            self.playback_speed_menu.addAction(action)
+            self.playback_speed_group.addAction(action)
+            self.playback_speed_actions[speed] = action
+
+        self._apply_playback_speed(self.view_model.playback_speed_state.speed)
+        self.getViewBox().menu.addMenu(self.playback_speed_menu)
+
+    def _apply_playback_speed(self, speed: float):
+        action = self.playback_speed_actions.get(speed)
+        if action is not None:
+            action.setChecked(True)
 
     def _apply_active_state(self, is_active: bool):
         if self.active_checkbox is not None:

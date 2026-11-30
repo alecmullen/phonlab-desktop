@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 from pytestqt.qtbot import QtBot
 
+from res.constants import PLAYBACK_SPEEDS
 from ui.base.state import State
 from ui.waveform.audio_wave_plot import ACTIVE_PEN, INACTIVE_PEN, AudioWavePlot
 from ui.waveform.audio_wave_view_model import AudioWaveViewModel
@@ -9,6 +10,7 @@ from ui.waveform.component.delete_channel_dialog import DeleteChannelDialog
 from ui.waveform.state.audio_wave_range_state import AudioWaveScaleState
 from ui.waveform.state.audio_wave_state import AudioWaveState
 from ui.waveform.state.channel_active_state import ChannelActiveState
+from ui.waveform.state.playback_speed_state import PlaybackSpeedState
 
 
 def make_wave_state(**overrides: object) -> AudioWaveState:
@@ -359,3 +361,44 @@ def test_delete_button_click_asks_for_confirmation(
 
     plot.delete_button.click()
     qtbot.waitUntil(lambda: asked == [True])
+
+
+def checked_speeds(plot: AudioWavePlot) -> list[float]:
+    return [s for s, a in plot.playback_speed_actions.items() if a.isChecked()]
+
+
+def test_playback_speed_menu_lists_speeds_with_normal_checked(qtbot: QtBot):
+    plot = AudioWavePlot(AudioWaveViewModel())
+
+    assert list(plot.playback_speed_actions) == list(PLAYBACK_SPEEDS)
+    assert checked_speeds(plot) == [1.0]
+
+
+def test_choosing_a_playback_speed_forwards_to_view_model(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+):
+    view_model = AudioWaveViewModel()
+    plot = AudioWavePlot(view_model)
+    calls: list[float] = []
+    monkeypatch.setattr(view_model, "select_playback_speed", calls.append)
+
+    plot.playback_speed_actions[0.5].trigger()
+
+    assert calls == [0.5]
+
+
+def test_playback_speed_state_updates_checked_action(qtbot: QtBot):
+    plot = AudioWavePlot(AudioWaveViewModel())
+
+    plot.on_state_change(PlaybackSpeedState(2.0))
+
+    assert checked_speeds(plot) == [2.0]
+
+
+def test_new_plot_shows_view_model_playback_speed_checked(qtbot: QtBot):
+    view_model = AudioWaveViewModel()
+    view_model.playback_speed_state = PlaybackSpeedState(0.75)
+
+    plot = AudioWavePlot(view_model)
+
+    assert checked_speeds(plot) == [0.75]

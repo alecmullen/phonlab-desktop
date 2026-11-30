@@ -38,6 +38,7 @@ from ui.main.state.audio_open_options import AudioOpenOptionsState, ChannelMode
 from ui.spectrogram.spectrogram_view_model import SpectrogramViewModel
 from ui.spectrogram.state.audio_prepped import AudioPrepped
 from ui.spectrogram.state.spectrogram_state import SpectrogramState
+from ui.waveform.state.audio_wave_action import PlaybackSpeedAction
 
 
 @pytest.fixture
@@ -1114,6 +1115,32 @@ def test_play_selected_audio_shows_message_when_audio_not_loaded(
 
     assert view_model.audio_player.played == []
     assert any(isinstance(s, StatusMessageState) for s in received)
+
+
+def test_play_audio_uses_selected_playback_speed(view_model: DocumentViewModel):
+    load_signal(view_model, np.arange(10000), fs=1000)
+    view_model.start_selection(2.0)
+    view_model.continue_selection(4.0)
+
+    view_model.play_selected_audio()
+    view_model.on_wave_state_changed(PlaybackSpeedAction(0.5))
+    view_model.play_selected_audio()
+
+    assert view_model.audio_player.speeds == [1.0, 0.5]
+
+
+def test_playback_speed_choice_updates_all_wave_view_models(
+    view_model: DocumentViewModel,
+):
+    load_signal(view_model, np.arange(10000), fs=1000)
+    view_model.update_audio_waveform()
+
+    view_model.on_wave_state_changed(PlaybackSpeedAction(2.0))
+
+    assert view_model.audio_wave_view_models
+    assert all(
+        vm.playback_speed_state.speed == 2.0 for vm in view_model.audio_wave_view_models
+    )
 
 
 def test_play_visible_audio_plays_current_window(view_model: DocumentViewModel):
