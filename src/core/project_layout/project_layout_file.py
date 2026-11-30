@@ -1,6 +1,5 @@
-from phonlab_project.corpus import adopt_corpus_description
-
 from core.base.use_case_sync import UseCaseSync
+from phonlab_project.corpus import adopt_corpus_description
 from phonlab_project.layout.project_layout import ProjectLayout
 from phonlab_project.layout.project_layout_file import load_layout, save_layout
 
