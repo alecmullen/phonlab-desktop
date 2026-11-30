@@ -17,7 +17,11 @@ from PyQt6.QtWidgets import (
 )
 
 from core.project.find_project_dir import find_project_dir
-from core.project.scan_project_files import is_annotation_file, is_audio_file
+from core.project.scan_project_files import (
+    is_annotation_file,
+    is_audio_file,
+    matching_annotation_files,
+)
 from core.settings.app_settings import settings
 from phonlab_project.metadata import MetadataTarget
 from ui.annotation.component.tier_display_dialog import TierDisplayDialog
@@ -51,6 +55,7 @@ from ui.main.component.add_to_project_dialog import (
 )
 from ui.main.component.open_audio_dialog import DEFAULT_SAMPLE_RATE, OpenAudioDialog
 from ui.main.component.open_path_dialog import OpenPathDialog
+from ui.main.component.open_with_annotation_dialog import ask_open_with_annotation
 from ui.main.component.save_audio_dialog import SaveAudioDialog
 from ui.main.main_view_model import MainViewModel
 from ui.main.state.audio_open_options import AudioOpenOptionsState, ChannelMode
@@ -75,7 +80,8 @@ class MainWindow(QMainWindow):
         self.resize(1200, 800)
 
         self.filters = (
-            "Sound files and TextGrids (*.wav *.WAV *.TextGrid *.textgrid *.TEXTGRID)"
+            "Sound files and annotations (*.wav *.WAV *.TextGrid *.textgrid "
+            "*.TEXTGRID *.eaf *.srt *.cha)"
         )
         self.splash = None
         self.progress_dialog: QProgressDialog | None = None
@@ -274,6 +280,17 @@ class MainWindow(QMainWindow):
         )
         self.rebuild_action.triggered.connect(self.rebuild_project)
 
+        self.rebuild_annotation_action = QAction(
+            self.tr("&Reread an annotation file"), self
+        )
+        self.rebuild_annotation_action.setStatusTip(
+            self.tr(
+                "Reread the current file's annotation. Other "
+                "files' annotations are left as they are"
+            )
+        )
+        self.rebuild_annotation_action.triggered.connect(self.rebuild_annotation)
+
         self.project_layout_action = QAction(self.tr("Project &Layout…"), self)
         self.project_layout_action.setStatusTip(
             self.tr("Review how the project's folders and files are organized")
@@ -328,6 +345,7 @@ class MainWindow(QMainWindow):
                 annotationMenu.addAction(self.arrange_tiers_action)
                 annotationMenu.addAction(self.choose_fonts_action)
                 annotationMenu.addSeparator()
+                annotationMenu.addAction(self.rebuild_annotation_action)
                 annotationMenu.addAction(self.export_annotation_action)
 
         # View Menu
@@ -558,6 +576,10 @@ class MainWindow(QMainWindow):
         self.rebuild_action.setEnabled(has_project)
         self.project_layout_action.setEnabled(has_project)
         self.inspect_database_action.setEnabled(has_project)
+        doc = self.get_current_document()
+        self.rebuild_annotation_action.setEnabled(
+            has_project and doc is not None and doc.view_model.file_stem is not None
+        )
 
     def review_project_layout(self, dir_path: str, force_review: bool = False) -> bool:
         """Settle how the project's folders and files are organized, asking the user
@@ -761,6 +783,33 @@ class MainWindow(QMainWindow):
             self.tr("Rebuilding the project database"),
         )
 
+    @pyqtSlot()
+    def rebuild_annotation(self):
+        """Replace the current file's annotation with the one in its TextGrid. Only
+        this file's entries are removed from the database; the rest is untouched"""
+        doc = self.get_current_document()
+        if doc is None or doc.view_model.file_stem is None:
+            return
+
+        textgrid_file = self.view_model.textgrid_for(doc.view_model.file_stem)
+        if textgrid_file is None:
+            QMessageBox.information(
+                self,
+                self.tr("Rebuild Annotation"),
+                self.tr("There is no TextGrid for {} in the project directory.").format(
+                    doc.view_model.file_stem
+                ),
+            )
+            return
+
+        overwrite = doc.view_model.has_annotation()
+        if overwrite:
+            answer = ask_overwrite_annotation(self, textgrid_file)
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+
+        doc.load_textgrid(textgrid_file, overwrite)
+
     def run_project_import(
         self,
         start: Callable[[], None],
@@ -930,10 +979,11 @@ class MainWindow(QMainWindow):
             self.open_single_document(paths, self.view_model.dir_path)
 
     def open_single_document(self, filenames: list[str], dir: str | None = None):
-        """Open a sound file, with its TextGrid if given. A file in the project
-        directory `dir` is part of the project; if it is not in dir, the project
-        is closed. If it is in another project, that project is opened, and if
-        not, then the document if opened on its own"""
+        """Open a sound file, with its TextGrid, ELAN or subtitle file if given. A file
+        in the project directory `dir` is part of the project; if it is not in dir, the
+        project is closed. If it is in another project, that project is opened. Failing
+        that, the document is opened on its own, and is offered the annotation file
+        named like it in its folder if none is given"""
         audio_files = [name for name in filenames if is_audio_file(name)]
         annotation_files = [name for name in filenames if is_annotation_file(name)]
         if len(audio_files) == 0:
@@ -959,6 +1009,12 @@ class MainWindow(QMainWindow):
         annotation_file = None
         if len(annotation_files) > 0:
             annotation_file = annotation_files[0]
+        elif dir is None:
+            # A sound file opened on its own has no project database to take its
+            # annotation from, so offer the one that is next to it
+            matches = matching_annotation_files(audio_file)
+            if matches:
+                annotation_file = ask_open_with_annotation(self, audio_file, matches)
 
         self.open_files([(file_stem, audio_file, annotation_file)], dir)
 
@@ -1108,6 +1164,7 @@ class MainWindow(QMainWindow):
     pyqtSlot(int)
 
     def on_tab_changed(self, index: int):
+        self.update_project_actions()
         doc = self.get_current_document()
 
         self.add_tiers_action.setEnabled(doc is not None)
