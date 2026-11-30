@@ -3,7 +3,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from PyQt6.QtCore import QEvent, Qt
+from PyQt6.QtCore import QCoreApplication, QEvent, Qt
 from PyQt6.QtGui import QAction, QKeyEvent, QKeySequence
 from PyQt6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox, QWidget
 from pytestqt.qtbot import QtBot
@@ -14,6 +14,7 @@ from support.mocks import mock_use_case
 from support.textgrid import write_simple_textgrid
 from support.view_models import (
     StubViewModelFactory,
+    make_database_view_model,
     make_main_view_model,
     make_word_import_view_model,
 )
@@ -29,6 +30,9 @@ from core.project_layout.entity.project_layout import ChannelRole, ProjectLayout
 from core.project_layout.project_layout_file import SaveProjectLayout
 from core.save_audio.save_audio import SaveAudio
 from core.settings.app_settings import settings
+from data.annotation.datasource.annotation_datasource import AnnotationDataSource
+from data.annotation.repository.annotation_repository import DataAnnotationRepository
+from data.base.database import SQLiteDatabase
 from ui.annotation.annotation_plot import AnnotationPlot
 from ui.annotation.component.tier_display_dialog import TierDisplayDialog
 from ui.annotation.component.tier_font_dialog import TierFontDialog
@@ -1527,13 +1531,14 @@ def test_project_actions_are_disabled_until_a_project_is_open(
         main_window.add_files_action,
         main_window.rebuild_action,
         main_window.project_layout_action,
+        main_window.inspect_database_action,
     )
-    assert [action.isEnabled() for action in actions] == [False] * 3
+    assert [action.isEnabled() for action in actions] == [False] * 4
 
     main_window.view_model.set_dir_path(str(tmp_path))
     main_window.update_project_actions()
 
-    assert [action.isEnabled() for action in actions] == [True] * 3
+    assert [action.isEnabled() for action in actions] == [True] * 4
 
 
 def test_menus_are_ordered_file_edit_project_annotation_view(main_window: MainWindow):
@@ -1554,7 +1559,10 @@ def test_project_menu_lists_the_project_actions(main_window: MainWindow):
     actions = menu.actions()
     assert actions[:2] == [main_window.add_files_action, main_window.rebuild_action]
     assert actions[2].isSeparator()
-    assert actions[3:] == [main_window.project_layout_action]
+    assert actions[3:] == [
+        main_window.project_layout_action,
+        main_window.inspect_database_action,
+    ]
 
 
 @pytest.fixture(autouse=True)
@@ -2868,3 +2876,55 @@ def test_adding_words_to_a_project_without_tiers_says_so(
     main_window.add_words()
 
     assert "The project database has no annotation." in errors[0]
+
+
+# --------------------------- the database window ---------------------------
+
+
+def test_inspecting_the_database_opens_a_window_that_closes_with_the_project(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    main_window.view_model.set_dir_path(str(tmp_path))
+    database = SQLiteDatabase()  # tables are only read from a real project database
+    database.connect(str(tmp_path))
+    view_model = make_database_view_model(
+        str(tmp_path), DataAnnotationRepository(AnnotationDataSource(database))
+    )
+    monkeypatch.setattr(
+        main_window.view_model_factory, "create", lambda *args, **kwargs: view_model
+    )
+
+    main_window.inspect_database()
+
+    dialog = main_window.database_dialog
+    assert dialog is not None
+    assert dialog.table_combo.currentText() == "recording"
+
+    main_window.close_project()
+
+    assert main_window.database_dialog is None
+    database.engine.dispose()
+
+
+def test_the_project_can_be_closed_after_the_database_window_was_closed(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    main_window.view_model.set_dir_path(str(tmp_path))
+    database = SQLiteDatabase()
+    database.connect(str(tmp_path))
+    view_model = make_database_view_model(
+        str(tmp_path), DataAnnotationRepository(AnnotationDataSource(database))
+    )
+    monkeypatch.setattr(
+        main_window.view_model_factory, "create", lambda *args, **kwargs: view_model
+    )
+    main_window.inspect_database()
+    dialog = main_window.database_dialog
+    assert dialog is not None
+
+    dialog.close()  # the window deletes itself
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+    assert main_window.database_dialog is None
+    main_window.close_project()  # used to raise: the window was already deleted
+    database.engine.dispose()
