@@ -142,3 +142,6 @@ TABLE_PREVIEW_ROWS = 12
 # -- Added Information (CSV files) --
 INFORMATION_TOML_KEY = "information"
 WORDS_TOML_KEY = "words"
+
+# -- Database Inspection --
+WORD_EXAMPLE_UNMATCHED = 8  # unmatched words shown in the word table dialog
