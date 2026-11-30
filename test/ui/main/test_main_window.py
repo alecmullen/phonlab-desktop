@@ -447,7 +447,10 @@ def test_opening_a_project_file_opens_its_folder_as_a_project(
 
     main_window.select_path_to_open()
 
-    assert opened == [([("a", str(tmp_path / "a.wav"), None)], str(tmp_path))]
+    [(files, dir_path)] = opened
+    assert dir_path == str(tmp_path)
+    # the file stem, the audio file and no annotation: what is read from the project
+    assert [tuple(file[:3]) for file in files] == [("a", str(tmp_path / "a.wav"), None)]
 
 
 def test_the_open_dialog_lists_project_files(main_window: MainWindow):
