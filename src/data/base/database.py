@@ -36,16 +36,26 @@ class Database:
 
 
 class SQLiteDatabase(Database):
-    def connect(self, dir_path: str):
+    def connect(self, dir_path: str, read_only: bool = False):
+        """Connect to the database of a project directory. A database that is
+        written to is made, or brought up to date, first. One opened `read_only`
+        is left as it is, and can be read while the app has the project open."""
         self.dir_path = dir_path
+        file = Path(dir_path) / PROJECT_DATABASE_FILENAME
+        url = (
+            f"sqlite:///file:{file.resolve()}?mode=ro&uri=true"
+            if read_only
+            else f"sqlite:///{file}"
+        )
         self.engine = create_engine(
-            f"sqlite:///{Path(dir_path) / PROJECT_DATABASE_FILENAME}",
+            url,
             # Logging every statement slows large imports down a great deal, so it is
             # only done when asked for (to see what the app does: PHONLAB_SQL_ECHO=1)
             echo=os.environ.get("PHONLAB_SQL_ECHO") == "1",
         )
-        with self.engine.begin() as connection:
-            prepare(connection)
+        if not read_only:
+            with self.engine.begin() as connection:
+                prepare(connection)
 
     def close(self):
         """Close every connection to the database file. The engine reconnects if it is
