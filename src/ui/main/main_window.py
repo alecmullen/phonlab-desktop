@@ -42,6 +42,9 @@ from ui.main.component.open_path_dialog import OpenPathDialog
 from ui.main.component.save_audio_dialog import SaveAudioDialog
 from ui.main.main_view_model import MainViewModel
 from ui.main.state.project_import_state import ProjectImportState
+from ui.spectral_slice.spectral_slice_view_model import SpectralSliceViewModel
+from ui.spectral_slice.spectral_slice_window import SpectralSliceWindow
+from ui.spectral_slice.state.spectral_slice_action import SpectralSliceAction
 from ui.spectrogram.state.audio_prepped import AudioPrepped
 
 
@@ -63,6 +66,7 @@ class MainWindow(QMainWindow):
         self.on_import_finished: Callable[[ProjectImportState], None] | None = None
         self.clipboard: AudioState | None = None
         self.clip_counters: dict[str, int] = {}
+        self.spectral_slice_window: SpectralSliceWindow | None = None
         self.tier_search_dialog: TierSearchDialog | None = None
         self.tier_search_dir_path: str | None = None
 
@@ -350,6 +354,25 @@ class MainWindow(QMainWindow):
             self.sgramview_action.setEnabled(True)
         elif isinstance(state, TierSearchAction):
             self.open_tier_search(state)
+        elif isinstance(state, SpectralSliceAction):
+            self.open_spectral_slice()
+
+    def open_spectral_slice(self):
+        """Show the spectral slice window (there is only ever one), following
+        the current document"""
+        doc = self.get_current_document()
+        if doc is None:
+            return
+
+        if self.spectral_slice_window is None:
+            self.spectral_slice_window = SpectralSliceWindow(
+                self.view_model_factory.create(SpectralSliceViewModel), self
+            )
+            self.spectral_slice_window.place_beside(self)
+
+        self.spectral_slice_window.view_model.attach(doc.view_model)
+        self.spectral_slice_window.show()
+        self.spectral_slice_window.raise_()
 
     def open_tier_search(self, action: TierSearchAction):
         """Show the search window for the tier, which stays open as the user moves
@@ -785,6 +808,15 @@ class MainWindow(QMainWindow):
             self.sgramview_action.setEnabled(
                 doc.view_model.spectrogram_view_model.prepped_audio_state is not None
             )
+
+        if (
+            self.spectral_slice_window is not None
+            and not self.spectral_slice_window.isHidden()
+        ):
+            if doc is not None:
+                self.spectral_slice_window.view_model.attach(doc.view_model)
+            else:
+                self.spectral_slice_window.view_model.detach()
 
     def save_audio(self):
         doc = self.get_current_document()

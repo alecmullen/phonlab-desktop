@@ -51,6 +51,7 @@ from ui.base.dependency_factory import ViewModelFactory
 from ui.base.view_model import ViewModel
 from ui.document.document_view_model import DocumentViewModel
 from ui.main.main_view_model import MainViewModel
+from ui.spectral_slice.spectral_slice_view_model import SpectralSliceViewModel
 from ui.spectrogram.spectrogram_view_model import SpectrogramViewModel
 from ui.waveform.audio_wave_view_model import AudioWaveViewModel
 
@@ -101,6 +102,8 @@ class StubViewModelFactory(ViewModelFactory):
             view_model = AudioWaveViewModel(*args, **kwargs)
         elif view_model_type is MainViewModel:
             view_model = make_main_view_model(*args, **kwargs)
+        elif view_model_type is SpectralSliceViewModel:
+            view_model = SpectralSliceViewModel()
         else:
             raise TypeError(f"No stub provided for {view_model_type!s}")
         return cast(T, view_model)
