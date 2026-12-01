@@ -527,12 +527,12 @@ class ProjectLayoutViewModel(ViewModel):
             n_duplicate_audio=len(report.duplicate_audio),
             duplicate_audio_examples=report.duplicate_audio[:PROJECT_REPORT_EXAMPLES],
             annotation_ext=self.layout.annotation_ext or "",
-            annotation_exts=[
-                ext
-                for ext in ANNOTATION_FORMATS
+            annotation_formats={
+                ext: name
+                for ext, name in ANNOTATION_FORMATS.items()
                 if self.suggestion.annotation_sources[ext].n_paired > 0
                 or ext == self.layout.annotation_ext
-            ],
+            },
             annotation_dir=self.layout.annotation_dir,
             annotation_folders=[
                 FolderChoiceState(f.folder, f.n_files)

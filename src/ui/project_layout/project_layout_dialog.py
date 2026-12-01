@@ -19,7 +19,6 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from core.project.constants import ANNOTATION_FORMATS
 from ui.project_layout.component.annotation_table_dialog import AnnotationTableDialog
 from ui.project_layout.project_layout_view_model import ProjectLayoutViewModel
 from ui.project_layout.state.project_layout_state import (
@@ -513,8 +512,8 @@ class ProjectLayoutDialog(QDialog):
         self.annotation_combo.blockSignals(True)
         self.annotation_combo.clear()
         self.annotation_combo.addItem(self.tr("none"), "")
-        for ext in state.annotation_exts:
-            self.annotation_combo.addItem(f"{ext} ({ANNOTATION_FORMATS[ext]})", ext)
+        for ext, name in state.annotation_formats.items():
+            self.annotation_combo.addItem(f"{ext} ({name})", ext)
         self.annotation_combo.setCurrentIndex(
             max(self.annotation_combo.findData(state.annotation_ext), 0)
         )
