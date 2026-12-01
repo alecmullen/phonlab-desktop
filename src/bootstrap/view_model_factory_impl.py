@@ -168,7 +168,7 @@ class ViewModelFactoryImpl(ViewModelFactory):
         return AudioWaveViewModel(channel_idx)
 
     def create_spectral_slice_view_model(self) -> SpectralSliceViewModel:
-        return SpectralSliceViewModel()
+        return SpectralSliceViewModel(self.create_spectrogram_view_model())
 
     def create_main_view_model(self) -> MainViewModel:
         use_case_factory = self.get_use_case_factory(None)
