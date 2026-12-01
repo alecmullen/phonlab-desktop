@@ -443,34 +443,24 @@ def test_upsert_recordings_stores_files_talkers_and_fields(
     assert repository.list_recordings() == [recording]
 
 
-def test_the_media_columns_are_added_only_when_a_recording_has_a_value(
+def test_recordings_without_media_have_none(
     repository: DataAnnotationRepository,
 ):
-    repository.upsert_recordings([Recording("a", audio_file="a.wav")])
-    assert "video_file" not in repository.read_table("recording", 10).columns
-    assert "media_offset" not in repository.read_table("recording", 10).columns
-
     repository.upsert_recordings(
         [Recording("a", audio_file="a.wav", media_offset=0.5), Recording("b")]
     )
 
-    columns = repository.read_table("recording", 10).columns
-    assert "media_offset" in columns
-    assert "video_file" not in columns  # nothing had a video
     assert [r.media_offset for r in repository.list_recordings()] == [0.5, None]
+    assert [r.video_file for r in repository.list_recordings()] == [None, None]
 
 
-def test_the_target_talker_column_is_added_only_when_a_recording_has_one(
+def test_the_target_talker_is_kept_with_the_talkers(
     repository: DataAnnotationRepository,
 ):
-    repository.upsert_recordings([Recording("a", talkers=["Ann"])])
-    assert "target_talker" not in repository.read_table("recording", 10).columns
-
     repository.upsert_recordings(
         [Recording("a", talkers=["Ann"], target_talker="aa1"), Recording("b")]
     )
 
-    assert "target_talker" in repository.read_table("recording", 10).columns
     assert [r.target_talker for r in repository.list_recordings()] == ["aa1", None]
     assert repository.list_recordings()[0].talkers == ["Ann"]
     assert "target_talker" in repository.builtin_columns(MetadataTarget.RECORDING)
@@ -713,6 +703,9 @@ def test_the_recording_table_has_no_columns_for_talkers_or_channels(
         "annotation_file",
         "data_files",
         "fields",
+        "video_file",
+        "media_offset",
+        "target_talker",
     ]
 
 
@@ -991,18 +984,16 @@ def test_a_tier_remembers_its_talker_and_the_talker_is_in_the_talker_table(
     assert found is not None and [t.talker for t in found.types] == ["ann", "bob", None]
 
 
-def test_the_talker_column_of_tiers_is_only_added_when_a_tier_has_a_talker(
+def test_a_tier_whose_source_names_no_talker_has_none(
     repository: DataAnnotationRepository,
 ):
     id = repository.create_annotation("a")
     repository.create_types(id, [AnnotationType("words", [])])
-    assert "talker" not in repository.read_table("annotation_type", 10).columns
-
     other = repository.create_annotation("b")
     repository.create_types(other, [AnnotationType("words", [], talker="ann")])
 
-    assert "talker" in repository.read_table("annotation_type", 10).columns
     assert repository.get_annotation_by_id(id).types[0].talker is None
+    assert repository.get_annotation_by_id(other).types[0].talker == "ann"
 
 
 def test_the_talker_of_a_tier_is_shown_by_name_when_the_table_is_read(

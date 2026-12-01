@@ -1,5 +1,3 @@
-from typing import Any
-
 from sqlalchemy import Row
 
 from core.annotation.entity.annotation import (
@@ -61,15 +59,10 @@ def row_to_tier_label(row: Row) -> TierLabel:
 
 
 def entity_to_recording(
-    entity: AnnotationEntity,
-    channels: list[RecordingChannelEntity],
-    optional: dict[str, Any] | None = None,
+    entity: AnnotationEntity, channels: list[RecordingChannelEntity]
 ) -> Recording:
-    """The recording an annotation row describes, given its channel rows and the
-    columns it has beyond those of the entity (the video, media offset and target talker,
-    in `optional`).
-    The links to talkers have to be loaded"""
-    optional = optional or {}
+    """The recording an annotation row describes, given its channel rows. The links
+    to talkers have to be loaded"""
     return Recording(
         file_stem=entity.file_stem,
         audio_file=entity.audio_file,
@@ -79,9 +72,9 @@ def entity_to_recording(
             row.channel: row.talker.name for row in channels if row.talker is not None
         },
         data_files=dict(entity.data_files or {}),
-        video_file=optional.get("video_file"),
-        media_offset=optional.get("media_offset"),
-        target_talker=optional.get("target_talker"),
+        video_file=entity.video_file,
+        media_offset=entity.media_offset,
+        target_talker=entity.target_talker,
         talkers=[link.talker.name for link in entity.talker_links],
         fields=dict(entity.fields or {}),
     )
@@ -92,3 +85,6 @@ def set_recording_columns(entity: AnnotationEntity, recording: Recording):
     entity.annotation_file = recording.annotation_file
     entity.data_files = dict(recording.data_files)
     entity.fields = dict(recording.fields)
+    entity.video_file = recording.video_file
+    entity.media_offset = recording.media_offset
+    entity.target_talker = recording.target_talker
