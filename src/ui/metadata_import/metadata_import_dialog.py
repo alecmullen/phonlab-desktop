@@ -19,9 +19,11 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from core.import_metadata.entity.metadata import MetadataTarget
 from ui.metadata_import.metadata_import_view_model import MetadataImportViewModel
-from ui.metadata_import.state.metadata_import_state import MetadataImportState
+from ui.metadata_import.state.metadata_import_state import (
+    InformationTarget,
+    MetadataImportState,
+)
 
 INFO_TEXT = """
 <p>A CSV file with information about <b>talkers</b> should have one row per talker.
@@ -136,13 +138,13 @@ class MetadataImportDialog(QDialog):
         if state.target_locked:
             self.setWindowTitle(
                 self.tr("Add Talkers")
-                if state.target == MetadataTarget.TALKER.value
+                if state.target == InformationTarget.TALKER
                 else self.tr("Add Information about Recordings")
             )
 
         for radio, checked in (
-            (self.talkers_radio, state.target == MetadataTarget.TALKER.value),
-            (self.recordings_radio, state.target == MetadataTarget.RECORDING.value),
+            (self.talkers_radio, state.target == InformationTarget.TALKER),
+            (self.recordings_radio, state.target == InformationTarget.RECORDING),
         ):
             radio.blockSignals(True)
             radio.setChecked(checked)
@@ -150,7 +152,7 @@ class MetadataImportDialog(QDialog):
 
         self.key_label.setText(
             self.tr("Column that names the talkers:")
-            if state.target == MetadataTarget.TALKER.value
+            if state.target == InformationTarget.TALKER
             else self.tr("Column that names the recordings:")
         )
         self.key_combo.blockSignals(True)
@@ -167,7 +169,7 @@ class MetadataImportDialog(QDialog):
     def _show_match(self, state: MetadataImportState):
         what = (
             self.tr("talkers")
-            if state.target == MetadataTarget.TALKER.value
+            if state.target == InformationTarget.TALKER
             else self.tr("recordings")
         )
         lines = [
@@ -244,9 +246,7 @@ class MetadataImportDialog(QDialog):
     @pyqtSlot(bool)
     def on_target_toggled(self, talkers_checked: bool):
         self.view_model.set_target(
-            MetadataTarget.TALKER.value
-            if talkers_checked
-            else MetadataTarget.RECORDING.value
+            InformationTarget.TALKER if talkers_checked else InformationTarget.RECORDING
         )
 
     @pyqtSlot(int)
@@ -281,7 +281,7 @@ class MetadataImportDialog(QDialog):
             return
         what = (
             self.tr("talkers")
-            if self.state.target == MetadataTarget.TALKER.value
+            if self.state.target == InformationTarget.TALKER
             else self.tr("recordings")
         )
         self.result_text = self.tr("Added {} columns ({}) to {} {}.").format(

@@ -32,7 +32,6 @@ from core.annotation.update_label import UpdateLabel
 from core.annotation.update_node import UpdateNode
 from core.edit_audio.edit_audio import EditAudio
 from core.import_metadata.apply_information_sources import ApplyInformationSources
-from core.import_metadata.entity.metadata import MetadataTarget
 from core.import_metadata.import_metadata import ImportMetadata
 from core.import_metadata.information_sources_file import (
     LoadInformationSources,
@@ -77,6 +76,7 @@ from ui.base.view_model import ViewModel
 from ui.document.document_view_model import DocumentViewModel
 from ui.main.main_view_model import MainViewModel
 from ui.metadata_import.metadata_import_view_model import MetadataImportViewModel
+from ui.metadata_import.state.metadata_import_state import InformationTarget
 from ui.project_layout.project_layout_view_model import ProjectLayoutViewModel
 from ui.spectrogram.spectrogram_view_model import SpectrogramViewModel
 from ui.waveform.audio_wave_view_model import AudioWaveViewModel
@@ -241,7 +241,7 @@ def make_metadata_import_view_model(
     dir_path: str,
     csv_path: str,
     repository: InMemAnnotationRepository | None = None,
-    target: MetadataTarget | None = None,
+    target: InformationTarget | None = None,
 ) -> MetadataImportViewModel:
     repository = repository or InMemAnnotationRepository()
     return MetadataImportViewModel(

@@ -17,6 +17,7 @@ from core.import_metadata.match_metadata import MatchMetadata
 from core.import_metadata.read_metadata_csv import ReadMetadataCsv
 from ui.base.view_model import ViewModel
 from ui.metadata_import.state.metadata_import_state import (
+    InformationTarget,
     MetadataColumnState,
     MetadataImportState,
 )
@@ -49,11 +50,13 @@ class MetadataImportViewModel(ViewModel):
         match_metadata: MatchMetadata,
         import_metadata: ImportMetadata,
         save_source: SaveInformationSource,
-        fixed_target: MetadataTarget | None = None,
+        fixed_target: InformationTarget | None = None,
     ):
         super().__init__()
         # when it is set the rows are about this, and the user is not asked
-        self.fixed_target = fixed_target
+        self.fixed_target = (
+            None if fixed_target is None else MetadataTarget(fixed_target.value)
+        )
         self.dir_path = dir_path
         self.save_source = save_source
         self.csv_path = csv_path
@@ -197,7 +200,7 @@ class MetadataImportViewModel(ViewModel):
 
         return MetadataImportState(
             file_name=Path(self.csv_path).name,
-            target=self.target.value,
+            target=InformationTarget(self.target.value),
             target_locked=self.fixed_target is not None,
             key_column=self.key_column,
             key_columns=list(self.table.headers),

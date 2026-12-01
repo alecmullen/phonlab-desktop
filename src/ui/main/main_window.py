@@ -16,7 +16,6 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from core.import_metadata.entity.metadata import MetadataTarget
 from core.project.find_project_dir import find_project_dir
 from core.project.scan_project_files import is_annotation_file, is_audio_file
 from core.settings.app_settings import settings
@@ -56,6 +55,7 @@ from ui.main.state.openable_file import OpenableFile
 from ui.main.state.project_import_state import ImportStageState, ProjectImportState
 from ui.metadata_import.metadata_import_dialog import MetadataImportDialog
 from ui.metadata_import.metadata_import_view_model import MetadataImportViewModel
+from ui.metadata_import.state.metadata_import_state import InformationTarget
 from ui.project_layout.project_layout_dialog import ProjectLayoutDialog
 from ui.project_layout.project_layout_view_model import ProjectLayoutViewModel
 from ui.spectrogram.state.audio_prepped import AudioPrepped
@@ -593,7 +593,7 @@ class MainWindow(QMainWindow):
             MetadataImportViewModel,
             dir_path,
             csv_path,
-            target=MetadataTarget.TALKER,
+            target=InformationTarget.TALKER,
         )
         try:
             view_model.prepare()

@@ -15,7 +15,6 @@ from core.annotation.split_label import SplitLabel
 from core.annotation.update_label import UpdateLabel
 from core.annotation.update_node import UpdateNode
 from core.edit_audio.edit_audio import EditAudio
-from core.import_metadata.entity.metadata import MetadataTarget
 from core.import_metadata.import_metadata import ImportMetadata
 from core.import_metadata.information_sources_file import SaveInformationSource
 from core.import_metadata.match_metadata import MatchMetadata
@@ -60,6 +59,7 @@ from ui.base.view_model import ViewModel
 from ui.document.document_view_model import DocumentViewModel
 from ui.main.main_view_model import MainViewModel
 from ui.metadata_import.metadata_import_view_model import MetadataImportViewModel
+from ui.metadata_import.state.metadata_import_state import InformationTarget
 from ui.project_layout.project_layout_view_model import ProjectLayoutViewModel
 from ui.spectrogram.spectrogram_view_model import SpectrogramViewModel
 from ui.waveform.audio_wave_view_model import AudioWaveViewModel
@@ -205,7 +205,7 @@ class ViewModelFactoryImpl(ViewModelFactory):
         )
 
     def create_metadata_import_view_model(
-        self, dir_path: str, csv_path: str, target: MetadataTarget | None = None
+        self, dir_path: str, csv_path: str, target: InformationTarget | None = None
     ) -> MetadataImportViewModel:
         use_case_factory = self.get_use_case_factory(dir_path)
 

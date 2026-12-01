@@ -1,6 +1,14 @@
 from dataclasses import dataclass, field
+from enum import StrEnum
 
 from ui.base.state import State
+
+
+class InformationTarget(StrEnum):
+    """What the rows of a table of information are about"""
+
+    TALKER = "talker"
+    RECORDING = "recording"
 
 
 @dataclass
@@ -17,7 +25,7 @@ class MetadataImportState(State):
     """Everything the dialog for adding information from a CSV file shows"""
 
     file_name: str = ""
-    target: str = "talker"  # "talker" or "recording"
+    target: InformationTarget = InformationTarget.TALKER
     target_locked: bool = False  # the user is not asked what the rows are about
     key_column: str = ""
     key_columns: list[str] = field(default_factory=list)
