@@ -101,6 +101,62 @@ def test_tiny_widget_leaves_the_margins_alone(qtbot: QtBot):
     assert plot.axes_box_size()[0] >= 0
 
 
+def test_the_cursor_line_starts_hidden(qtbot: QtBot):
+    plot = SpectralSlicePlot()
+    qtbot.addWidget(plot)
+
+    assert plot.cursor_line.isVisible() is False
+
+
+def test_the_cursor_line_is_at_the_cursor_frequency(qtbot: QtBot):
+    plot = SpectralSlicePlot()
+    qtbot.addWidget(plot)
+
+    plot.show_slice(make_slice(cursor_frequency=3000.0))
+
+    assert plot.cursor_line.isVisible() is True
+    assert plot.cursor_line.value() == pytest.approx(3000.0)
+
+
+def test_the_cursor_line_follows_the_cursor(qtbot: QtBot):
+    plot = SpectralSlicePlot()
+    qtbot.addWidget(plot)
+    plot.show_slice(make_slice(cursor_frequency=3000.0))
+
+    plot.show_slice(make_slice(cursor_frequency=1200.0))
+
+    assert plot.cursor_line.value() == pytest.approx(1200.0)
+
+
+def test_the_cursor_line_is_hidden_without_a_frequency(qtbot: QtBot):
+    plot = SpectralSlicePlot()
+    qtbot.addWidget(plot)
+    plot.show_slice(make_slice(cursor_frequency=3000.0))
+
+    plot.show_slice(make_slice(cursor_frequency=None))
+
+    assert plot.cursor_line.isVisible() is False
+
+
+def test_the_cursor_line_is_hidden_beyond_the_spectrum(qtbot: QtBot):
+    plot = SpectralSlicePlot()
+    qtbot.addWidget(plot)
+
+    plot.show_slice(make_slice(cursor_frequency=9000.0))
+
+    assert plot.cursor_line.isVisible() is False
+
+
+def test_the_cursor_line_is_hidden_when_no_spectrum_shows(qtbot: QtBot):
+    plot = SpectralSlicePlot()
+    qtbot.addWidget(plot)
+    plot.show_slice(make_slice(cursor_frequency=3000.0))
+
+    plot.show_slice(SpectralSliceState(cursor_frequency=3000.0))
+
+    assert plot.cursor_line.isVisible() is False
+
+
 def test_the_spectrum_is_drawn_in_its_color(qtbot: QtBot):
     plot = SpectralSlicePlot()
     qtbot.addWidget(plot)

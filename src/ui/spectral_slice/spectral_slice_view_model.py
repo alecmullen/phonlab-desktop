@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 import phonlab as phon
 from PyQt6.QtCore import pyqtSlot
@@ -7,6 +9,7 @@ from ui.base.state import State
 from ui.base.view_model import ViewModel
 from ui.document.document_view_model import DocumentViewModel
 from ui.document.state.cursor_state import CursorState
+from ui.document.state.mark_state import MarkState
 from ui.spectral_slice.state.spectral_slice_state import SpectralSliceState
 from ui.spectrogram.spectrogram_view_model import SpectrogramViewModel
 from ui.spectrogram.state.spectrogram_settings import SpectrogramSettingsState
@@ -32,8 +35,9 @@ class LevelRange:
 
 
 class SpectralSliceViewModel(ViewModel):
-    """The spectrum at the mouse's time in a document. It is a frame of the
-    document's spectrogram, so its analysis settings are the spectrogram's.
+    """The spectrum at one time in a document: where the mouse is, or at the
+    mark once one is set. It is a frame of the document's spectrogram, so its
+    analysis settings are the spectrogram's.
 
     Follows one document at a time (`attach`)."""
 
@@ -41,6 +45,8 @@ class SpectralSliceViewModel(ViewModel):
         super().__init__()
         self.slice_state = SpectralSliceState()
         self.cursor_time: float | None = None
+        self.cursor_frequency: float | None = None
+        self.mark_time: float | None = None
 
         self._document: DocumentViewModel | None = None
         self._spectrogram: SpectrogramViewModel | None = None
@@ -55,7 +61,7 @@ class SpectralSliceViewModel(ViewModel):
     # -- the document being followed --
 
     def attach(self, document: DocumentViewModel):
-        """Follow `document`'s cursor and spectrogram"""
+        """Follow `document`'s cursor, mark and spectrogram"""
         if document is self._document:
             return
         self.detach()
@@ -66,6 +72,8 @@ class SpectralSliceViewModel(ViewModel):
         self._spectrogram.state_changed.connect(self.on_spectrogram_state_changed)
 
         self.cursor_time = None
+        self.cursor_frequency = None
+        self.mark_time = self._mark_time_of(document.mark_state)
         self.state_changed.emit(self.spectrogram_settings)
         self._refresh()
 
@@ -78,21 +86,34 @@ class SpectralSliceViewModel(ViewModel):
         self._spectrogram = None
 
         self.cursor_time = None
+        self.cursor_frequency = None
+        self.mark_time = None
         self.slice_state = SpectralSliceState()
         self.state_changed.emit(self.slice_state)
 
     @pyqtSlot(object)
     def on_document_state_changed(self, model: State):
         if isinstance(model, CursorState):
-            self.set_cursor_time(model.position)
+            self.set_cursor(model.position, model.frequency)
+        elif isinstance(model, MarkState):
+            self.mark_time = self._mark_time_of(model)
+            self._refresh()
 
     @pyqtSlot(object)
     def on_spectrogram_state_changed(self, model: State):
         if isinstance(model, SpectrogramState):
             self._refresh()
 
-    def set_cursor_time(self, t: float):
+    @staticmethod
+    def _mark_time_of(mark: MarkState) -> float | None:
+        return mark.position if mark.is_set else None
+
+    def set_cursor(self, t: float, frequency: float | None = None):
+        """The mouse is at time `t`, and over `frequency` Hz of the spectrogram.
+        A mark holds the spectrum at its time, but the frequency still follows
+        the mouse, to read the held spectrum."""
         self.cursor_time = t
+        self.cursor_frequency = frequency
         self._refresh()
 
     def update_settings(self, settings: SpectrogramSettingsState):
@@ -105,8 +126,14 @@ class SpectralSliceViewModel(ViewModel):
     # -- the spectrum --
 
     def _refresh(self):
-        self.slice_state = self._slice_at(self.cursor_time)
+        state = self._slice_at(self._query_time())
+        if state.is_showing:
+            state = replace(state, cursor_frequency=self.cursor_frequency)
+        self.slice_state = state
         self.state_changed.emit(self.slice_state)
+
+    def _query_time(self) -> float | None:
+        return self.mark_time if self.mark_time is not None else self.cursor_time
 
     def _slice_at(self, t: float | None) -> SpectralSliceState:
         """The spectrogram frame nearest `t`, or an empty state if there is
@@ -141,4 +168,5 @@ class SpectralSliceViewModel(ViewModel):
             level_min=level_min,
             level_max=level_max,
             is_showing=True,
+            is_at_mark=self.mark_time is not None,
         )

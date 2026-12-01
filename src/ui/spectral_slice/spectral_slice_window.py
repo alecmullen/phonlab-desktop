@@ -17,8 +17,8 @@ from ui.spectrogram.state.spectrogram_settings import SpectrogramSettingsState
 
 
 class SpectralSliceWindow(QWidget):
-    """A floating window showing the spectrum at the mouse's time in the
-    document, with the analysis settings below the figure."""
+    """A floating window showing the spectrum at the mouse's time (or the
+    mark's) in the document, with the analysis settings below the figure."""
 
     def __init__(
         self, view_model: SpectralSliceViewModel, parent: QWidget | None = None
@@ -54,15 +54,30 @@ class SpectralSliceWindow(QWidget):
     def on_state_change(self, model: State):
         if isinstance(model, SpectralSliceState):
             self.plot.show_slice(model)
-            self.show_time(model.t if model.is_showing else None)
+            self.show_time(
+                model.t if model.is_showing else None,
+                model.is_at_mark,
+                model.cursor_frequency if model.is_showing else None,
+            )
         elif isinstance(model, SpectrogramSettingsState):
             self.settings_form.set_settings(model)
 
-    def show_time(self, t: float | None):
+    def show_time(
+        self,
+        t: float | None,
+        is_at_mark: bool = False,
+        frequency: float | None = None,
+    ):
         if t is None:
             self.time_label.setText("")
+            return
+        if is_at_mark:
+            text = self.tr("Mark: {:.3f} s").format(t)
         else:
-            self.time_label.setText(self.tr("Time: {:.3f} s").format(t))
+            text = self.tr("Time: {:.3f} s").format(t)
+        if frequency is not None:
+            text += self.tr(", frequency: {:.0f} Hz").format(frequency)
+        self.time_label.setText(text)
 
     @pyqtSlot()
     def apply_settings(self):

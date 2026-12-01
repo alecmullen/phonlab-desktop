@@ -64,6 +64,30 @@ def test_slice_state_plots_the_spectrum_and_shows_the_time(window: SpectralSlice
     assert window.time_label.text() == "Time: 1.234 s"
 
 
+def test_time_label_says_when_the_spectrum_is_at_the_mark(window: SpectralSliceWindow):
+    window.on_state_change(make_slice(is_at_mark=True))
+
+    assert window.time_label.text() == "Mark: 1.234 s"
+
+
+def test_the_label_adds_the_cursor_frequency(window: SpectralSliceWindow):
+    window.on_state_change(make_slice(cursor_frequency=2500.4))
+
+    assert window.time_label.text() == "Time: 1.234 s, frequency: 2500 Hz"
+
+
+def test_the_label_adds_the_frequency_to_the_mark(window: SpectralSliceWindow):
+    window.on_state_change(make_slice(is_at_mark=True, cursor_frequency=900.0))
+
+    assert window.time_label.text() == "Mark: 1.234 s, frequency: 900 Hz"
+
+
+def test_the_cursor_line_is_drawn_for_the_slice_state(window: SpectralSliceWindow):
+    window.on_state_change(make_slice(cursor_frequency=2000.0))
+
+    assert window.plot.cursor_line.value() == pytest.approx(2000.0)
+
+
 def test_empty_slice_state_clears_the_time(window: SpectralSliceWindow):
     window.on_state_change(make_slice())
 
