@@ -10,6 +10,9 @@ from data.base.base_entity import ON_DEMAND, BaseEntity
 from data.base.columns import add_columns_if_missing
 from data.base.schema_info import SCHEMA_VERSION, SchemaInfoEntity
 
+# how long (seconds) a write waits for a database another program is writing to
+LOCK_TIMEOUT = 5.0
+
 # The table recordings were kept in before the database kept more than annotations
 OLD_RECORDING_TABLE = "annotation"
 
@@ -52,6 +55,7 @@ class SQLiteDatabase(Database):
             # Logging every statement slows large imports down a great deal, so it is
             # only done when asked for (to see what the app does: PHONLAB_SQL_ECHO=1)
             echo=os.environ.get("PHONLAB_SQL_ECHO") == "1",
+            connect_args={"timeout": LOCK_TIMEOUT},
         )
         if not read_only:
             with self.engine.begin() as connection:
