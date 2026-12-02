@@ -227,6 +227,7 @@ class SpectrogramViewModel(ViewModel):
             SpectrogramType(settings.type.value),
             settings.multitaper_nw,
             settings.cepstral_lift,
+            settings.lpc_order,
         )
 
         generation = self._buffer_generation
@@ -297,6 +298,7 @@ class SpectrogramViewModel(ViewModel):
             SpectrogramType(settings.type.value),
             nw=settings.multitaper_nw,
             lift=settings.cepstral_lift,
+            lpc_order=settings.lpc_order,
         )
         self.launch_task("sgram_mmap", task, on_success, self.on_error, only_once=True)
 
