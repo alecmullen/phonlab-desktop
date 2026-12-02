@@ -1,13 +1,9 @@
-"""Constants the readers, the project layout and the project database use: file
-types, how annotation formats are told apart, and the thresholds of the layout
-guesses. The desktop app has its own in res.constants."""
+"""Constants for the core/project module"""
 
-# Suffixes are matched case-insensitively, so .wav, .WAV, .Wav, ... all count
 AUDIO_FILE_SUFFIXES = (".wav",)
 
 TEXTGRID_FILE_SUFFIXES = (".textgrid",)
 
-# Annotation files that can be opened with a single sound file
 SINGLE_FILE_ANNOTATION_SUFFIXES = (*TEXTGRID_FILE_SUFFIXES, ".eaf", ".srt", ".cha")
 
 SAME_NODE_THRESHOLD = 0.005
@@ -26,11 +22,8 @@ ANNOTATION_FORMATS = {
     ".cha": "chat",
 }
 
-# Extensions a format's reader reads itself, so they are not extra data files
 ANNOTATION_COMPANION_EXTENSIONS = {"buckeye": (".phones",), "timit": (".phn",)}
 
-# Subtitles (.srt): the longest a talker's name at the start of one is taken to be, and
-# the tier for subtitles with no talker named
 SRT_TALKER_MAX_LENGTH = 40
 
 SRT_NO_TALKER_TIER = "subtitles"
