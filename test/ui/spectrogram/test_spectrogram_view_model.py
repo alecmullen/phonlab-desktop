@@ -33,6 +33,7 @@ from ui.spectrogram.state.formant_track_state import FormantTrackState
 from ui.spectrogram.state.spectrogram_settings import SpectrogramTypeState
 from ui.spectrogram.state.spectrogram_state import (
     FrequencyScale,
+    SpectrogramState,
     SpectrogramUnavailable,
 )
 from ui.spectrogram.state.spectrogram_window_state import SpectrogramWindowState
@@ -1237,3 +1238,32 @@ def test_open_spectral_slice_emits_action(qtbot: QtBot):
         view_model.open_spectral_slice()
 
     assert isinstance(blocker.args[0], SpectralSliceAction)
+
+
+def test_clear_forgets_the_audio_and_the_spectrogram(
+    qtbot: QtBot, fake_job_manager: type[FakeJobManager]
+):
+    view_model = make_spectrogram_view_model()
+    view_model.raw_audio_state = AudioChannelState(np.zeros(10), 1000)
+    view_model.prepped_audio_state = AudioChannelState(np.zeros(10), 1000)
+    view_model.window_state = SpectrogramWindowState(1, 5)
+    view_model.sgram_state = SpectrogramState(is_showing=True, is_loading=False)
+    generation = view_model._buffer_generation
+
+    view_model.clear()
+
+    assert view_model.raw_audio_state is None
+    assert view_model.prepped_audio_state is None
+    assert view_model.window_state == SpectrogramWindowState()
+    assert view_model.sgram_state.is_showing is False
+    assert view_model._buffer_generation > generation
+
+
+def test_clear_stops_the_background_work(qtbot: QtBot, fake_job_manager: type):
+    view_model = make_spectrogram_view_model()
+    view_model.prep_audio(np.zeros(1000), 1000)
+    assert "prep_audio" in view_model.job_managers
+
+    view_model.clear()
+
+    assert "prep_audio" not in view_model.job_managers

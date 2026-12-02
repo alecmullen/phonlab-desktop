@@ -8,7 +8,7 @@ from res.constants import (
     GOLDEN_RATIO,
     MAX_SGRAM_LENGTH,
     SPECTRAL_SLICE_SIZE,
-    SPECTRUM_COLOR,
+    SPECTRUM_COLORS,
 )
 from ui.spectral_slice.state.spectral_slice_state import SpectralSliceState
 
@@ -38,7 +38,10 @@ class SpectralSlicePlot(pg.GraphicsLayoutWidget):
         self.plot_item.getAxis("left").setWidth(LEFT_AXIS_WIDTH)
         self.plot_item.getAxis("bottom").setHeight(BOTTOM_AXIS_HEIGHT)
 
-        self.curve = self.plot_item.plot(pen=pg.mkPen(SPECTRUM_COLOR, width=1.5))
+        self.curves = [
+            self.plot_item.plot(pen=pg.mkPen(color, width=1.5))
+            for color in SPECTRUM_COLORS
+        ]
         # Where the mouse is, in frequency, over the spectrogram
         self.cursor_line = pg.InfiniteLine(
             angle=90,
@@ -68,26 +71,30 @@ class SpectralSlicePlot(pg.GraphicsLayoutWidget):
         self.message.setVisible(not state.is_showing)
         self.show_cursor(state)
 
+        for curve, spectrum in zip(self.curves, state.spectra):
+            if spectrum.is_showing:
+                curve.setData(spectrum.f, spectrum.level)
+            else:
+                curve.setData([], [])
+
         if not state.is_showing:
-            self.curve.setData([], [])
             self.plot_item.setRange(xRange=(0, 1), yRange=(0, 1), padding=0)
             self.message.setPos(0.5, 0.5)
             return
 
-        self.curve.setData(state.f, state.level)
+        top_frequency = max(float(s.f[-1]) for s in state.spectra if s.is_showing)
         self.plot_item.setRange(
-            xRange=(float(state.f[0]), float(state.f[-1])),
+            xRange=(0.0, top_frequency),
             yRange=(state.level_min, state.level_max),
             padding=0,
         )
 
     def show_cursor(self, state: SpectralSliceState):
-        """Draw the cursor frequency, if it is within the spectrum's range"""
+        """Draw the cursor frequency, if it is within the spectra's range"""
         frequency = state.cursor_frequency
+        top = max((float(s.f[-1]) for s in state.spectra if s.is_showing), default=0.0)
         is_visible = (
-            state.is_showing
-            and frequency is not None
-            and 0 <= frequency <= float(state.f[-1])
+            state.is_showing and frequency is not None and 0 <= frequency <= top
         )
         self.cursor_line.setVisible(is_visible)
         if is_visible and frequency is not None:

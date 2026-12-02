@@ -388,6 +388,15 @@ class SpectrogramViewModel(ViewModel):
         fs = self.prepped_audio_state.fs
         return self.window_state.start / fs, self.window_state.end / fs
 
+    def clear(self):
+        """Forget the audio and the spectrogram, and stop computing it"""
+        self.invalidate_spectrogram()
+        self.close_thread("prep_audio")
+        self.raw_audio_state = None
+        self.prepped_audio_state = None
+        self.window_state = SpectrogramWindowState()
+        self.sgram_state = SpectrogramState()
+
     @pyqtSlot()
     def open_spectral_slice(self):
         self.state_changed.emit(SpectralSliceAction())
