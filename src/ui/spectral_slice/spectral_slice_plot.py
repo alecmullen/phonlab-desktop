@@ -1,6 +1,6 @@
 import pyqtgraph as pg
 from PyQt6 import sip
-from PyQt6.QtCore import QSize
+from PyQt6.QtCore import QSize, Qt
 from PyQt6.QtGui import QResizeEvent
 from PyQt6.QtWidgets import QWidget
 
@@ -39,6 +39,16 @@ class SpectralSlicePlot(pg.GraphicsLayoutWidget):
         self.plot_item.getAxis("bottom").setHeight(BOTTOM_AXIS_HEIGHT)
 
         self.curve = self.plot_item.plot(pen=pg.mkPen(SPECTRUM_COLOR, width=1.5))
+        # Where the mouse is, in frequency, over the spectrogram
+        self.cursor_line = pg.InfiniteLine(
+            angle=90,
+            movable=False,
+            pen=pg.mkPen("k", width=1, style=Qt.PenStyle.DashLine),
+        )
+        self.cursor_line.setZValue(10)
+        self.plot_item.addItem(self.cursor_line, ignoreBounds=True)
+        self.cursor_line.setVisible(False)
+
         self.setMinimumSize(*(int(side * 0.75) for side in SPECTRAL_SLICE_SIZE))
 
         self.message = pg.TextItem(
@@ -56,6 +66,7 @@ class SpectralSlicePlot(pg.GraphicsLayoutWidget):
 
     def show_slice(self, state: SpectralSliceState):
         self.message.setVisible(not state.is_showing)
+        self.show_cursor(state)
 
         if not state.is_showing:
             self.curve.setData([], [])
@@ -69,6 +80,18 @@ class SpectralSlicePlot(pg.GraphicsLayoutWidget):
             yRange=(state.level_min, state.level_max),
             padding=0,
         )
+
+    def show_cursor(self, state: SpectralSliceState):
+        """Draw the cursor frequency, if it is within the spectrum's range"""
+        frequency = state.cursor_frequency
+        is_visible = (
+            state.is_showing
+            and frequency is not None
+            and 0 <= frequency <= float(state.f[-1])
+        )
+        self.cursor_line.setVisible(is_visible)
+        if is_visible and frequency is not None:
+            self.cursor_line.setPos(frequency)
 
     def axes_box_size(self) -> tuple[float, float]:
         """The (width, height) in px the axes box gets in the current widget size"""

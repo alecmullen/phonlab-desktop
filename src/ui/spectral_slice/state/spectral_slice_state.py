@@ -19,3 +19,7 @@ class SpectralSliceState(State):
     level_max: float = 1.0
 
     is_showing: bool = False
+    is_at_mark: bool = False  # the spectrum is at the mark, not the cursor
+
+    # Hz, where the mouse is over the spectrogram, to mark on the spectrum
+    cursor_frequency: float | None = None
