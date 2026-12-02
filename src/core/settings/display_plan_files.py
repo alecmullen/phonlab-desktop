@@ -1,11 +1,11 @@
 from pathlib import Path
 
+from core.project.constants import PROJECT_FILE_NAME
 from core.settings.entity.tier_layout import TierLayout
 from res.constants import (
     DISPLAY_SECTION,
     HIDDEN_TIERS_KEY,
     PLAN_KEY,
-    PROJECT_FILE_NAME,
     TIER_FONTS_KEY,
     TIER_ORDER_KEY,
 )

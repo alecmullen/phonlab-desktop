@@ -4,8 +4,8 @@ from pathlib import Path
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session
 
+from core.project.constants import PROJECT_DATABASE_FILENAME
 from data.base.base_entity import BaseEntity
-from res.constants import PROJECT_DATABASE_FILENAME
 
 
 class Database:

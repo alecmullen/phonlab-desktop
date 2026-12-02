@@ -1,7 +1,7 @@
 import bisect
 from dataclasses import dataclass, field
 
-from res.constants import SAME_NODE_THRESHOLD
+from core.project.constants import SAME_NODE_THRESHOLD
 
 
 @dataclass(frozen=True)

@@ -10,7 +10,7 @@ from core.annotation.entity.annotation import (
 )
 from core.annotation.repository.annotation_repository import AnnotationRepository
 from core.base.use_case import UseCase
-from res.constants import SAME_NODE_THRESHOLD
+from core.project.constants import SAME_NODE_THRESHOLD
 
 
 class ParseTextGridError(ValueError):
