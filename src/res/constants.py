@@ -85,6 +85,12 @@ MEL_AXIS_TICKS_HZ = (
 )
 CEPSTRAL_SEGMENT_SEC = 5
 
+# -- Spectral Slice --
+GOLDEN_RATIO = 1.618
+SPECTRAL_SLICE_MAX_RANGE_DB = 100  # most dB shown below the loudest spectrum
+SPECTRAL_SLICE_SIZE = (480, 320)  # px, of the figure
+SPECTRUM_COLOR = "#0072B2"
+
 # -- Formant Tracking --
 FORMANT_PREEMPHASIS = {
     "ifc": 0.94,
