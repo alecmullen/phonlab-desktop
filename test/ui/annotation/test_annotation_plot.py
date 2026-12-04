@@ -335,7 +335,7 @@ def test_handle_single_click_on_label_starts_editing_it(qtbot: QtBot):
     plot, _layout = _shown_plot(qtbot, view_model)
     plot.populate(MOCK_ANNOTATION_STATE)
     selected = []
-    view_model.select_label = selected.append  # type: ignore[method-assign]
+    view_model.play_label = selected.append  # type: ignore[method-assign]
 
     assert plot.handle_single_click(label_scene_pos(plot)) is True
 
@@ -396,12 +396,12 @@ def test_right_click_over_a_label_opens_the_context_menu(qtbot: QtBot):
         menu.hide()
 
 
-def test_handle_shift_click_on_label_selects_and_plays_it(qtbot: QtBot):
+def test_handle_shift_click_on_label_plays_it(qtbot: QtBot):
     view_model = make_annotation_view_model()
     plot, _layout = _shown_plot(qtbot, view_model)
     plot.populate(MOCK_ANNOTATION_STATE)
     selected = []
-    view_model.select_label = selected.append  # type: ignore[method-assign]
+    view_model.play_label = selected.append  # type: ignore[method-assign]
 
     assert plot.handle_shift_click(label_scene_pos(plot)) is True
 
@@ -419,7 +419,7 @@ def test_handle_shift_click_outside_labels_returns_false(qtbot: QtBot):
     plot, _layout = _shown_plot(qtbot, view_model)
     plot.populate(MOCK_ANNOTATION_STATE)
     selected = []
-    view_model.select_label = selected.append  # type: ignore[method-assign]
+    view_model.play_label = selected.append  # type: ignore[method-assign]
 
     far_away = plot.getViewBox().mapViewToScene(QPointF(50.0, 0.5))
 
@@ -852,6 +852,7 @@ def test_plot_shows_tiers_that_have_no_labels_and_no_nodes(qtbot: QtBot):
 
 def test_create_label_shortcut_can_be_switched_off_and_on(qtbot: QtBot):
     plot = AnnotationPlot(make_annotation_view_model())
+    plot.update_selection_region(1.0, 2.0)
     assert plot.create_label_action.isEnabled()
     assert plot.create_label_action.shortcut() == QKeySequence("Ctrl+L")
 
@@ -860,6 +861,56 @@ def test_create_label_shortcut_can_be_switched_off_and_on(qtbot: QtBot):
 
     plot.set_shortcuts_active(True)
     assert plot.create_label_action.isEnabled()
+
+
+def test_create_label_is_disabled_without_a_selection(qtbot: QtBot):
+    plot = AnnotationPlot(make_annotation_view_model())
+
+    assert not plot.create_label_action.isEnabled()
+
+
+def test_create_label_is_enabled_only_while_there_is_a_selection(qtbot: QtBot):
+    plot = AnnotationPlot(make_annotation_view_model())
+
+    plot.update_selection_region(1.0, 2.0)
+    assert plot.create_label_action.isEnabled()
+
+    plot.update_selection_region(0.0, 0.0)
+    assert not plot.create_label_action.isEnabled()
+
+
+def test_a_mark_alone_does_not_enable_create_label(qtbot: QtBot):
+    plot = AnnotationPlot(make_annotation_view_model())
+
+    plot.set_mark_position(1.5, True)
+
+    assert not plot.create_label_action.isEnabled()
+
+
+def test_create_label_stays_disabled_while_shortcuts_are_inactive(qtbot: QtBot):
+    plot = AnnotationPlot(make_annotation_view_model())
+    plot.set_shortcuts_active(False)
+
+    plot.update_selection_region(1.0, 2.0)
+
+    assert not plot.create_label_action.isEnabled()
+
+    plot.set_shortcuts_active(True)
+    assert plot.create_label_action.isEnabled()
+
+
+def test_create_label_uses_the_selection_when_a_mark_is_also_set(qtbot: QtBot):
+    view_model = make_annotation_view_model()
+    calls = _record_create_label(view_model)
+    plot, _layout = _shown_plot(qtbot, view_model)
+    plot.update_selection_region(1.0, 2.0)
+    plot.set_mark_position(3.5, True)
+    plot.selected_type = 1
+
+    plot.create_label_from_selection()
+
+    assert len(calls) == 1
+    assert calls[0][:-1] == (1, 1.0, 3.0)
 
 
 def test_search_action_is_in_context_menu(qtbot: QtBot):

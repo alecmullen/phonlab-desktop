@@ -21,7 +21,7 @@ from res.constants import (
 )
 from ui.annotation.annotation_view_model import AnnotationViewModel
 from ui.annotation.state.add_tiers_state import AddTiersAction
-from ui.annotation.state.annotation_selected_state import AnnotationSelectedState
+from ui.annotation.state.annotation_play_state import AnnotationPlayState
 from ui.annotation.state.tier_display_state import TierDisplayState
 from ui.annotation.state.tier_search_state import TierSearchAction
 from ui.base.dependency_factory import ViewModelFactory
@@ -38,6 +38,7 @@ from ui.document.state.audio_channel_state import (
 )
 from ui.document.state.audio_loaded import AudioLoaded
 from ui.document.state.channel_state import ChannelState
+from ui.document.state.cursor_state import CursorState
 from ui.document.state.document_window_state import DocumentWindowState
 from ui.document.state.edit_command_state import EditCommandState
 from ui.document.state.load_progress_state import LoadProgressState
@@ -47,6 +48,7 @@ from ui.document.state.plot_layout_state import PlotLayoutState, PlotType
 from ui.document.state.select_state import SelectState
 from ui.document.state.status_message_state import StatusMessageState
 from ui.main.state.audio_open_options import AudioOpenOptionsState, ChannelMode
+from ui.spectral_slice.state.spectral_slice_action import SpectralSliceAction
 from ui.spectrogram.spectrogram_view_model import SpectrogramViewModel
 from ui.spectrogram.state.audio_prepped import AudioPrepped
 from ui.waveform.audio_wave_view_model import AudioWaveViewModel
@@ -130,7 +132,10 @@ class DocumentViewModel(ViewModel):
 
     @pyqtSlot(object)
     def on_sgram_state_change(self, model: State):
-        if isinstance(model, (LoadProgressState, AudioPrepped, StatusMessageState)):
+        if isinstance(
+            model,
+            (LoadProgressState, AudioPrepped, StatusMessageState, SpectralSliceAction),
+        ):
             self.state_changed.emit(model)
         if (
             isinstance(model, AudioPrepped)
@@ -144,14 +149,20 @@ class DocumentViewModel(ViewModel):
     def on_annot_state_changed(self, model: State):
         if isinstance(model, (StatusMessageState, AddTiersAction, TierSearchAction)):
             self.state_changed.emit(model)
-        elif isinstance(model, AnnotationSelectedState):
-            self.select_and_play(model.sel_start, model.sel_end)
+        elif isinstance(model, AnnotationPlayState):
+            self.play_interval(model.start, model.end)
 
     @pyqtSlot(object)
     def on_wave_state_changed(self, model: State):
         if isinstance(
             model,
-            (AudioScaleAction, AudioResampleAction, AudioFilterAction, AudioInfoAction),
+            (
+                AudioScaleAction,
+                AudioResampleAction,
+                AudioFilterAction,
+                AudioInfoAction,
+                SpectralSliceAction,
+            ),
         ):
             self.state_changed.emit(model)
         elif isinstance(model, AudioReverseAction):
@@ -726,12 +737,11 @@ class DocumentViewModel(ViewModel):
             return None
         return channel.x[start:end], channel.fs
 
-    def select_and_play(self, sel_start: float, sel_end: float):
-        self.start_selection(sel_start)
-        self.continue_selection(sel_end)
-        self.play_selected_audio()
-
     def play_selected_audio(self):
+        self.play_interval(self.select_state.sel_start, self.select_state.sel_end)
+
+    def play_interval(self, start_time: float, end_time: float):
+        """Play [start_time, end_time) in seconds, leaving the selection alone"""
         channel = self.primary_channel()
         if channel is None:
             self.state_changed.emit(
@@ -739,8 +749,8 @@ class DocumentViewModel(ViewModel):
             )
             return
 
-        start = int(self.select_state.sel_start * channel.fs)
-        end = int(self.select_state.sel_end * channel.fs)
+        start = int(start_time * channel.fs)
+        end = int(end_time * channel.fs)
 
         section = self._playback_section(start, end)
         if section is not None:
@@ -896,6 +906,11 @@ class DocumentViewModel(ViewModel):
         self.redo_stack.clear()
 
         self.state_changed.emit(self.plot_layout_state)
+
+    def set_cursor(self, x_pos: float, frequency: float | None = None):
+        """The mouse is at time `x_pos` over the plots, and at `frequency` Hz
+        when it is over the spectrogram"""
+        self.state_changed.emit(CursorState(x_pos, frequency))
 
     def set_mark(self, x_pos: float):
         self.mark_state = MarkState(position=x_pos, is_set=True)

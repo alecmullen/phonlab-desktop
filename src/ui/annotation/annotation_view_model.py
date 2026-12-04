@@ -23,7 +23,7 @@ from core.parse_textgrid.write_textgrid import TextgridType, WriteTextGrid
 from ui.annotation.state.add_tiers_state import AddTiersAction
 from ui.annotation.state.annotation_label_state import AnnotationLabelState, to_label
 from ui.annotation.state.annotation_node_state import AnnotationNodeState
-from ui.annotation.state.annotation_selected_state import AnnotationSelectedState
+from ui.annotation.state.annotation_play_state import AnnotationPlayState
 from ui.annotation.state.annotation_state import (
     AnnotationState,
     to_annotation,
@@ -165,11 +165,11 @@ class AnnotationViewModel(ViewModel):
         self.window_state = (start, end)
         self.update_annotation_change()
 
-    def select_label(self, label_view_state: AnnotationLabelState):
+    def play_label(self, label_view_state: AnnotationLabelState):
         try:
-            sel_start = self.annotation_state.nodes[label_view_state.s_node].x
-            sel_end = self.annotation_state.nodes[label_view_state.e_node].x
-            self.state_changed.emit(AnnotationSelectedState(sel_start, sel_end))
+            start = self.annotation_state.nodes[label_view_state.s_node].x
+            end = self.annotation_state.nodes[label_view_state.e_node].x
+            self.state_changed.emit(AnnotationPlayState(start, end))
         except (KeyError, AttributeError):
             raise ValueError("Missing node in annotation")
 

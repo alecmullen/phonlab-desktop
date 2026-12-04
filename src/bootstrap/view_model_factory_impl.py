@@ -51,6 +51,7 @@ from ui.base.view_model import ViewModel
 from ui.document.document_view_model import DocumentViewModel
 from ui.main.main_view_model import MainViewModel
 from ui.project_layout.project_layout_view_model import ProjectLayoutViewModel
+from ui.spectral_slice.spectral_slice_view_model import SpectralSliceViewModel
 from ui.spectrogram.spectrogram_view_model import SpectrogramViewModel
 from ui.waveform.audio_wave_view_model import AudioWaveViewModel
 
@@ -87,7 +88,8 @@ class ViewModelFactoryImpl(ViewModelFactory):
             view_model = self.create_main_view_model(*args, **kwargs)
         elif view_model_type is ProjectLayoutViewModel:
             view_model = self.create_project_layout_view_model(*args, **kwargs)
-
+        elif view_model_type is SpectralSliceViewModel:
+            view_model = self.create_spectral_slice_view_model(*args, **kwargs)
         if view_model is None:
             raise TypeError(f"No provider method for {view_model_type!s} found")
         else:
@@ -191,6 +193,9 @@ class ViewModelFactoryImpl(ViewModelFactory):
 
     def create_audio_wave_view_model(self, channel_idx: int) -> AudioWaveViewModel:
         return AudioWaveViewModel(channel_idx)
+
+    def create_spectral_slice_view_model(self) -> SpectralSliceViewModel:
+        return SpectralSliceViewModel(self.create_spectrogram_view_model())
 
     def create_main_view_model(self) -> MainViewModel:
         use_case_factory = self.get_use_case_factory(None)
