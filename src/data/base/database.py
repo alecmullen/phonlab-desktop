@@ -1,11 +1,17 @@
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import Engine, create_engine
+from sqlalchemy import Connection, Engine, create_engine, insert, inspect, select
 from sqlalchemy.orm import Session
 
 from core.project.constants import PROJECT_DATABASE_FILENAME
-from data.base.base_entity import BaseEntity
+from data.base.base_entity import ON_DEMAND, BaseEntity
+from data.base.columns import add_columns_if_missing
+from data.base.schema_info import SCHEMA_VERSION, SchemaInfoEntity
+
+# The table recordings were kept in before the database kept more than annotations
+OLD_RECORDING_TABLE = "annotation"
 
 
 class Database:
@@ -13,6 +19,11 @@ class Database:
 
     def open_session(self) -> Session:
         return Session(self.engine)
+
+    def schema_version(self) -> int:
+        """The version of the schema the database was made with"""
+        with self.engine.connect() as connection:
+            return stored_version(connection) or SCHEMA_VERSION
 
     def reset(self) -> str | None:
         """Replace the database with a new empty one, returning the path of the
@@ -28,9 +39,11 @@ class SQLiteDatabase(Database):
     def connect(self, dir_path: str):
         self.dir_path = dir_path
         self.engine = create_engine(
-            f"sqlite:///{Path(dir_path) / PROJECT_DATABASE_FILENAME}", echo=True
+            f"sqlite:///{Path(dir_path) / PROJECT_DATABASE_FILENAME}",
+            echo=os.environ.get("PHONLAB_SQL_ECHO") == "1",
         )
-        BaseEntity.metadata.create_all(self.engine)
+        with self.engine.begin() as connection:
+            prepare(connection)
 
     def close(self):
         """Close every connection to the database file. The engine reconnects if it is
@@ -60,3 +73,44 @@ class SQLiteDatabase(Database):
 
         self.connect(self.dir_path)
         return backup
+
+
+def prepare(connection: Connection) -> None:
+    """Make the database what the entities say it is: an older database is brought
+    up to date (its table of recordings renamed, the columns it lacks added) and the
+    tables it lacks are made, except those made when first needed. A database with no
+    schema version is marked with the current one."""
+    names = inspect(connection).get_table_names()
+    recording_table = "recording"
+    if OLD_RECORDING_TABLE in names and recording_table not in names:
+        preparer = connection.dialect.identifier_preparer
+        connection.exec_driver_sql(
+            f"ALTER TABLE {preparer.quote(OLD_RECORDING_TABLE)} "
+            f"RENAME TO {preparer.quote(recording_table)}"
+        )
+        names = inspect(connection).get_table_names()
+
+    for table in BaseEntity.metadata.sorted_tables:
+        if table.name in names:
+            add_columns_if_missing(
+                connection,
+                table.name,
+                [c for c in table.columns if c.nullable and not c.primary_key],
+            )
+    BaseEntity.metadata.create_all(
+        connection,
+        tables=[
+            table
+            for table in BaseEntity.metadata.sorted_tables
+            if not table.info.get(ON_DEMAND)
+        ],
+    )
+    if stored_version(connection) == 0:
+        connection.execute(insert(SchemaInfoEntity).values(version=SCHEMA_VERSION))
+
+
+def stored_version(connection: Connection) -> int:
+    """The schema version the database has stored: 0 if it has none"""
+    if not inspect(connection).has_table(SchemaInfoEntity.__tablename__):
+        return 0
+    return connection.scalar(select(SchemaInfoEntity.version)) or 0
