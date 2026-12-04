@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from PyQt6.QtCore import QEvent, Qt
 from PyQt6.QtGui import QAction, QKeyEvent, QKeySequence
-from PyQt6.QtWidgets import QApplication, QMessageBox, QWidget
+from PyQt6.QtWidgets import QApplication, QDialog, QMessageBox, QWidget
 from pytestqt.qtbot import QtBot
 from support.annotation_repository import SeedableAnnotationRepository
 from support.audio_player import FakeAudioPlayer
@@ -39,6 +39,7 @@ from ui.main.component.save_audio_dialog import SaveOptions
 from ui.main.main_view_model import MainViewModel
 from ui.main.main_window import MainWindow
 from ui.main.state.audio_open_options import AudioOpenOptionsState
+from ui.project_layout.project_layout_dialog import ProjectLayoutDialog
 from ui.spectral_slice.spectral_slice_window import SpectralSliceWindow
 from ui.spectral_slice.state.spectral_slice_action import SpectralSliceAction
 
@@ -1484,14 +1485,17 @@ def test_clip_tab_opens_hidden_behind_its_source(main_window: MainWindow):
 def test_project_actions_are_disabled_until_a_project_is_open(
     main_window: MainWindow, tmp_path: Path
 ):
-    assert not main_window.add_files_action.isEnabled()
-    assert not main_window.rebuild_action.isEnabled()
+    actions = (
+        main_window.add_files_action,
+        main_window.rebuild_action,
+        main_window.project_layout_action,
+    )
+    assert [action.isEnabled() for action in actions] == [False] * 3
 
     main_window.view_model.set_dir_path(str(tmp_path))
     main_window.update_project_actions()
 
-    assert main_window.add_files_action.isEnabled()
-    assert main_window.rebuild_action.isEnabled()
+    assert [action.isEnabled() for action in actions] == [True] * 3
 
 
 def test_menus_are_ordered_file_edit_project_annotation_view(main_window: MainWindow):
@@ -1509,7 +1513,85 @@ def test_project_menu_lists_the_project_actions(main_window: MainWindow):
         if action.text().replace("&", "") == "Project"
     )
 
-    assert menu.actions() == [main_window.add_files_action, main_window.rebuild_action]
+    actions = menu.actions()
+    assert actions[:2] == [main_window.add_files_action, main_window.rebuild_action]
+    assert actions[2].isSeparator()
+    assert actions[3:] == [main_window.project_layout_action]
+
+
+@pytest.fixture
+def layout_dialogs(monkeypatch: pytest.MonkeyPatch) -> list[ProjectLayoutDialog]:
+    """The Project Layout dialog answers "Use This Layout" at once; the dialogs shown
+    are returned"""
+    shown: list[ProjectLayoutDialog] = []
+
+    def exec_(self: ProjectLayoutDialog) -> int:
+        shown.append(self)
+        self.accept_layout()
+        return self.result()
+
+    monkeypatch.setattr(ProjectLayoutDialog, "exec", exec_)
+    return shown
+
+
+def test_editing_the_layout_shows_the_dialog_even_if_nothing_needs_deciding(
+    main_window: MainWindow,
+    tmp_path: Path,
+    layout_dialogs: list[ProjectLayoutDialog],
+):
+    make_project(tmp_path, "a.wav", "a.TextGrid")
+    main_window.view_model.set_dir_path(str(tmp_path))
+
+    main_window.edit_project_layout()
+
+    assert len(layout_dialogs) == 1
+    assert "[import]" in (tmp_path / "phonlab.toml").read_text()
+    assert main_window.statusBar().currentMessage() == "Project layout saved"
+
+
+def test_cancelling_the_layout_dialog_saves_nothing(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    make_project(tmp_path, "a.wav")
+    main_window.view_model.set_dir_path(str(tmp_path))
+    monkeypatch.setattr(
+        ProjectLayoutDialog, "exec", lambda self: QDialog.DialogCode.Rejected
+    )
+
+    main_window.edit_project_layout()
+
+    assert "[import]" not in (tmp_path / "phonlab.toml").read_text()
+    assert main_window.statusBar().currentMessage() == ""
+
+
+def test_editing_the_layout_without_a_project_does_nothing(
+    main_window: MainWindow, layout_dialogs: list[ProjectLayoutDialog]
+):
+    main_window.edit_project_layout()
+
+    assert layout_dialogs == []
+
+
+def test_a_layout_that_cannot_be_read_is_reported(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    make_project(tmp_path, "a.wav")
+    main_window.view_model.set_dir_path(str(tmp_path))
+    errors: list[str] = []
+    monkeypatch.setattr(
+        QMessageBox,
+        "critical",
+        staticmethod(lambda parent, title, text, *a: errors.append(text)),
+    )
+
+    def fail(*args: object, **kwargs: object) -> bool:
+        raise ValueError("cannot read the project")
+
+    monkeypatch.setattr(ProjectLayoutDialog, "review_layout", staticmethod(fail))
+
+    main_window.edit_project_layout()
+
+    assert errors == ["cannot read the project"]
 
 
 def capture_information(monkeypatch: pytest.MonkeyPatch) -> list[str]:

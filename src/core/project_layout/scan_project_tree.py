@@ -1,5 +1,6 @@
 import os
 
+from core.base.use_case_sync import UseCaseSync
 from core.project.constants import PROJECT_IGNORED_NAMES
 from core.project_layout.entity.project_scan import ProjectScan, ScannedFile
 
@@ -28,3 +29,11 @@ def scan_project_tree(dir_path: str) -> ProjectScan:
 
     walk(dir_path, "")
     return ProjectScan(dir_path, files)
+
+
+class ScanProjectTree(UseCaseSync[ProjectScan]):
+    """Lists every file under a project directory without reading any of them
+    (see `scan_project_tree`)"""
+
+    def __call__(self, dir_path: str) -> ProjectScan:
+        return scan_project_tree(dir_path)

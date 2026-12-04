@@ -21,6 +21,15 @@ from core.parse_textgrid.write_textgrid import WriteTextGrid
 from core.project.add_project_files import AddProjectFiles
 from core.project.close_project import CloseProject
 from core.project.rebuild_project import RebuildProject
+from core.project_layout.infer_layout import InferLayout
+from core.project_layout.project_layout_file import (
+    LoadProjectLayout,
+    SaveProjectLayout,
+)
+from core.project_layout.resolve_recordings import ResolveRecordings
+from core.project_layout.scan_project_tree import ScanProjectTree
+from core.project_layout.suggest_talker_names import SuggestTalkerNames
+from core.read_tiers.preview_annotation_table import PreviewAnnotationTable
 from core.save_audio.save_audio import SaveAudio
 from core.settings.load_display_plan import LoadDisplayPlan
 from core.settings.load_tier_layout import LoadTierLayout
@@ -41,6 +50,7 @@ from ui.base.dependency_factory import ViewModelFactory
 from ui.base.view_model import ViewModel
 from ui.document.document_view_model import DocumentViewModel
 from ui.main.main_view_model import MainViewModel
+from ui.project_layout.project_layout_view_model import ProjectLayoutViewModel
 from ui.spectral_slice.spectral_slice_view_model import SpectralSliceViewModel
 from ui.spectrogram.spectrogram_view_model import SpectrogramViewModel
 from ui.waveform.audio_wave_view_model import AudioWaveViewModel
@@ -76,9 +86,10 @@ class ViewModelFactoryImpl(ViewModelFactory):
             view_model = self.create_audio_wave_view_model(*args, **kwargs)
         elif view_model_type is MainViewModel:
             view_model = self.create_main_view_model(*args, **kwargs)
+        elif view_model_type is ProjectLayoutViewModel:
+            view_model = self.create_project_layout_view_model(*args, **kwargs)
         elif view_model_type is SpectralSliceViewModel:
             view_model = self.create_spectral_slice_view_model(*args, **kwargs)
-
         if view_model is None:
             raise TypeError(f"No provider method for {view_model_type!s} found")
         else:
@@ -162,6 +173,22 @@ class ViewModelFactoryImpl(ViewModelFactory):
             use_case_factory.provide(SearchTier),
             use_case_factory.provide(ReplaceInTier),
             is_project=dir_path is not None,
+        )
+
+    def create_project_layout_view_model(self, dir_path: str) -> ProjectLayoutViewModel:
+        # These use cases only read the project's files, so they do not open (and so
+        # do not create) the project database
+        use_case_factory = self.get_use_case_factory(None)
+
+        return ProjectLayoutViewModel(
+            dir_path,
+            use_case_factory.provide(ScanProjectTree),
+            use_case_factory.provide(InferLayout),
+            use_case_factory.provide(ResolveRecordings),
+            use_case_factory.provide(LoadProjectLayout),
+            use_case_factory.provide(SaveProjectLayout),
+            use_case_factory.provide(SuggestTalkerNames),
+            use_case_factory.provide(PreviewAnnotationTable),
         )
 
     def create_audio_wave_view_model(self, channel_idx: int) -> AudioWaveViewModel:

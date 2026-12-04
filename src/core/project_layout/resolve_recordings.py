@@ -1,5 +1,6 @@
 import re
 
+from core.base.use_case_sync import UseCaseSync
 from core.project.constants import TALKER_FIELD_NAMES
 from core.project.entity.recording import Recording
 from core.project_layout.channels import group_audio
@@ -222,3 +223,12 @@ def _add_variable(
         fields[name] = value
     elif value not in fields[name].split("|"):
         fields[name] += f"|{value}"
+
+
+class ResolveRecordings(UseCaseSync[ResolvedProject]):
+    """Applies a layout to a scanned project, writing nothing (see
+    `resolve_recordings`). Raises `TemplateError` if the layout's filename template
+    is invalid."""
+
+    def __call__(self, scan: ProjectScan, layout: ProjectLayout) -> ResolvedProject:
+        return resolve_recordings(scan, layout)

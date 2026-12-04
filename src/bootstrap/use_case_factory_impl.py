@@ -19,6 +19,15 @@ from core.parse_textgrid.write_textgrid import WriteTextGrid
 from core.project.add_project_files import AddProjectFiles
 from core.project.close_project import CloseProject
 from core.project.rebuild_project import RebuildProject
+from core.project_layout.infer_layout import InferLayout
+from core.project_layout.project_layout_file import (
+    LoadProjectLayout,
+    SaveProjectLayout,
+)
+from core.project_layout.resolve_recordings import ResolveRecordings
+from core.project_layout.scan_project_tree import ScanProjectTree
+from core.project_layout.suggest_talker_names import SuggestTalkerNames
+from core.read_tiers.preview_annotation_table import PreviewAnnotationTable
 from core.save_audio.save_audio import SaveAudio
 from core.settings.load_display_plan import LoadDisplayPlan
 from core.settings.load_tier_layout import LoadTierLayout
@@ -58,6 +67,13 @@ class UseCaseFactory:
         self.add_tiers = AddTiers(self.annotation_repository)
         self.list_tier_names = ListTierNames(self.annotation_repository)
         self.write_textgrid = WriteTextGrid()
+        self.scan_project_tree = ScanProjectTree()
+        self.infer_layout = InferLayout()
+        self.resolve_recordings = ResolveRecordings()
+        self.load_project_layout = LoadProjectLayout()
+        self.save_project_layout = SaveProjectLayout()
+        self.suggest_talker_names = SuggestTalkerNames()
+        self.preview_annotation_table = PreviewAnnotationTable()
         self.load_display_plan = LoadDisplayPlan()
         self.save_display_plan = SaveDisplayPlan()
         self.load_tier_layout = LoadTierLayout()
@@ -125,6 +141,20 @@ class UseCaseFactory:
             use_case = self.parse_textgrid
         if use_case_type is WriteTextGrid:
             use_case = self.write_textgrid
+        if use_case_type is ScanProjectTree:
+            use_case = self.scan_project_tree
+        if use_case_type is InferLayout:
+            use_case = self.infer_layout
+        if use_case_type is ResolveRecordings:
+            use_case = self.resolve_recordings
+        if use_case_type is LoadProjectLayout:
+            use_case = self.load_project_layout
+        if use_case_type is SaveProjectLayout:
+            use_case = self.save_project_layout
+        if use_case_type is SuggestTalkerNames:
+            use_case = self.suggest_talker_names
+        if use_case_type is PreviewAnnotationTable:
+            use_case = self.preview_annotation_table
         if use_case_type is LoadDisplayPlan:
             use_case = self.load_display_plan
         if use_case_type is SaveDisplayPlan:

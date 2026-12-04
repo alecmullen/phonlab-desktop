@@ -97,6 +97,9 @@ def load_table(
     path: str,
     audio_path: str | None,
     table: TableFormat | None = None,
+    delimiter: str | None = None,
+    skip: int | None = None,
+    unit: TimeUnit | None = None,
 ) -> LoadedTable:
     """Reads a text file as a table. Each of `table`, `delimiter`, `skip` and `unit`
     that is not given is worked out from the file, except that what `table` says is
@@ -106,9 +109,11 @@ def load_table(
     if not lines:
         raise ValueError(f"Nothing to read in {path}")
 
-    delim = table.delimiter if table else detect_delimiter(lines)
+    delim = delimiter or (table.delimiter if table else detect_delimiter(lines))
     same_delimiter = table is not None and delim == table.delimiter
-    if table is not None and same_delimiter:
+    if skip is not None:
+        n_skip = skip
+    elif table is not None and same_delimiter:
         n_skip = table.skip
     else:
         n_skip = guess_skip(lines, delim)
@@ -136,7 +141,7 @@ def load_table(
         if len(above) == width and any(number(field) is None for field in above):
             names = tuple(above)
 
-    chosen_unit = table.unit if table else TimeUnit.AUTO
+    chosen_unit = unit or (table.unit if table else TimeUnit.AUTO)
     if table is not None and same_layout and len(table.columns) == width:
         columns = table.columns
     else:

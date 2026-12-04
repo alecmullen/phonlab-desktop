@@ -33,6 +33,15 @@ from core.parse_textgrid.parse_textgrid import ParseTextGrid
 from core.parse_textgrid.write_textgrid import WriteTextGrid
 from core.project.add_project_files import AddProjectFiles
 from core.project.rebuild_project import RebuildProject
+from core.project_layout.infer_layout import InferLayout
+from core.project_layout.project_layout_file import (
+    LoadProjectLayout,
+    SaveProjectLayout,
+)
+from core.project_layout.resolve_recordings import ResolveRecordings
+from core.project_layout.scan_project_tree import ScanProjectTree
+from core.project_layout.suggest_talker_names import SuggestTalkerNames
+from core.read_tiers.preview_annotation_table import PreviewAnnotationTable
 from core.save_audio.save_audio import SaveAudio
 from core.settings.entity.tier_layout import TierLayout
 from core.settings.load_display_plan import LoadDisplayPlan
@@ -51,6 +60,7 @@ from ui.base.dependency_factory import ViewModelFactory
 from ui.base.view_model import ViewModel
 from ui.document.document_view_model import DocumentViewModel
 from ui.main.main_view_model import MainViewModel
+from ui.project_layout.project_layout_view_model import ProjectLayoutViewModel
 from ui.spectral_slice.spectral_slice_view_model import SpectralSliceViewModel
 from ui.spectrogram.spectrogram_view_model import SpectrogramViewModel
 from ui.waveform.audio_wave_view_model import AudioWaveViewModel
@@ -102,6 +112,8 @@ class StubViewModelFactory(ViewModelFactory):
             view_model = AudioWaveViewModel(*args, **kwargs)
         elif view_model_type is MainViewModel:
             view_model = make_main_view_model(*args, **kwargs)
+        elif view_model_type is ProjectLayoutViewModel:
+            view_model = make_project_layout_view_model(*args, **kwargs)
         elif view_model_type is SpectralSliceViewModel:
             view_model = SpectralSliceViewModel(make_spectrogram_view_model())
         else:
@@ -152,6 +164,19 @@ def make_tier_search_view_model(
         SearchTier(repository),
         ReplaceInTier(UpdateLabel(repository)),
         is_project=dir_path is not None,
+    )
+
+
+def make_project_layout_view_model(dir_path: str) -> ProjectLayoutViewModel:
+    return ProjectLayoutViewModel(
+        dir_path,
+        ScanProjectTree(),
+        InferLayout(),
+        ResolveRecordings(),
+        LoadProjectLayout(),
+        SaveProjectLayout(),
+        SuggestTalkerNames(),
+        PreviewAnnotationTable(),
     )
 
 
