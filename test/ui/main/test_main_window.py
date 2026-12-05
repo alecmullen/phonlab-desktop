@@ -59,9 +59,9 @@ from ui.main.state.audio_open_options import AudioOpenOptionsState
 from ui.main.state.openable_file import OpenableFile
 from ui.metadata_import.metadata_import_dialog import MetadataImportDialog
 from ui.project_layout.project_layout_dialog import ProjectLayoutDialog
-from ui.word_import.word_import_dialog import WordImportDialog
 from ui.spectral_slice.spectral_slice_window import SpectralSliceWindow
 from ui.spectral_slice.state.spectral_slice_action import SpectralSliceAction
+from ui.word_import.word_import_dialog import WordImportDialog
 
 
 @pytest.fixture(autouse=True)
