@@ -5,6 +5,8 @@ from PyQt6.QtCore import QSize, Qt, pyqtSlot
 from PyQt6.QtGui import QAction, QCloseEvent, QIcon, QKeyEvent, QKeySequence
 from PyQt6.QtWidgets import (
     QApplication,
+    QDialog,
+    QFileDialog,
     QMainWindow,
     QMessageBox,
     QProgressDialog,
@@ -37,6 +39,13 @@ from ui.document.component.overwrite_annotation_dialog import ask_overwrite_anno
 from ui.document.document_view import DocumentView
 from ui.document.document_view_model import DocumentViewModel
 from ui.document.state.audio_channel_state import AudioState
+from ui.main.component.add_to_project_dialog import (
+    NEW_ANNOTATIONS,
+    REPLACEMENT_ANNOTATIONS,
+    TALKERS,
+    WORDS,
+    AddToProjectDialog,
+)
 from ui.main.component.open_audio_dialog import DEFAULT_SAMPLE_RATE, OpenAudioDialog
 from ui.main.component.open_path_dialog import OpenPathDialog
 from ui.main.component.save_audio_dialog import SaveAudioDialog
@@ -44,12 +53,17 @@ from ui.main.main_view_model import MainViewModel
 from ui.main.state.audio_open_options import AudioOpenOptionsState, ChannelMode
 from ui.main.state.openable_file import OpenableFile
 from ui.main.state.project_import_state import ImportStageState, ProjectImportState
+from ui.metadata_import.metadata_import_dialog import MetadataImportDialog
+from ui.metadata_import.metadata_import_view_model import MetadataImportViewModel
+from ui.metadata_import.state.metadata_import_state import InformationTarget
 from ui.project_layout.project_layout_dialog import ProjectLayoutDialog
 from ui.project_layout.project_layout_view_model import ProjectLayoutViewModel
 from ui.spectral_slice.spectral_slice_view_model import SpectralSliceViewModel
 from ui.spectral_slice.spectral_slice_window import SpectralSliceWindow
 from ui.spectral_slice.state.spectral_slice_action import SpectralSliceAction
 from ui.spectrogram.state.audio_prepped import AudioPrepped
+from ui.word_import.word_import_dialog import WordImportDialog
+from ui.word_import.word_import_view_model import WordImportViewModel
 
 
 class MainWindow(QMainWindow):
@@ -247,11 +261,11 @@ class MainWindow(QMainWindow):
         )
         self.recenter_action.triggered.connect(self.recenter_on_selection)
 
-        self.add_files_action = QAction(self.tr("&Add New Files"), self)
+        self.add_files_action = QAction(self.tr("&Add New Files…"), self)
         self.add_files_action.setStatusTip(
             self.tr(
-                "Add files that are not in the project database yet, and read TextGrids "
-                "for files that have no annotation"
+                "Read new annotations, replacement annotations, talkers or words "
+                "into the project database"
             )
         )
         self.add_files_action.triggered.connect(self.add_new_files)
@@ -583,8 +597,56 @@ class MainWindow(QMainWindow):
             self.tr("Applying the project layout"),
         )
 
+    def add_talkers(self):
+        """Add the columns of a table with a line for each talker to the talker table"""
+        dir_path = self.view_model.dir_path
+        if dir_path is None:
+            return
+
+        csv_path, _ = QFileDialog.getOpenFileName(
+            self,
+            self.tr("Choose a CSV file"),
+            dir_path,
+            self.tr("CSV files (*.csv *.tsv *.txt);;All files (*)"),
+        )
+        if csv_path == "":
+            return
+
+        view_model = self.view_model_factory.create(
+            MetadataImportViewModel,
+            dir_path,
+            csv_path,
+            target=InformationTarget.TALKER,
+        )
+        try:
+            view_model.prepare()
+        except (ValueError, OSError) as err:
+            QMessageBox.critical(self, self.tr("Add Information from CSV"), str(err))
+            return
+
+        dialog = MetadataImportDialog(view_model, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            QMessageBox.information(
+                self, self.tr("Add Information from CSV"), dialog.result_text
+            )
+
     @pyqtSlot()
     def add_new_files(self):
+        """Ask what to read into the project database, and do it"""
+        choice = AddToProjectDialog.get_choice(self)
+        if choice == NEW_ANNOTATIONS:
+            self.add_new_annotations()
+        elif choice == REPLACEMENT_ANNOTATIONS:
+            self.replace_annotations()
+        elif choice == TALKERS:
+            self.add_talkers()
+        elif choice == WORDS:
+            self.add_words()
+
+    def add_new_annotations(self):
+        """Read the TextGrids that are not in the database yet, with the audio files
+        they belong to"""
+
         def headline(state: ProjectImportState) -> str:
             if state.registered == 0 and len(state.imported) == 0:
                 return self.tr("There are no new annotations to add.")
@@ -596,6 +658,89 @@ class MainWindow(QMainWindow):
             self.view_model.add_project_files,
             lambda state: self.finish_project_update(state, headline(state)),
         )
+
+    def replace_annotations(self):
+        """Read TextGrids the user chooses again, replacing the database's annotations
+        for them"""
+        dir_path = self.view_model.dir_path
+        if dir_path is None:
+            return
+
+        paths, _ = QFileDialog.getOpenFileNames(
+            self,
+            self.tr("Choose the annotation files to read again"),
+            dir_path,
+            self.tr(
+                "Annotation files (*.TextGrid *.textgrid *.eaf *.srt *.cha);;All files (*)"
+            ),
+        )
+        if len(paths) == 0:
+            return
+
+        answer = QMessageBox.question(
+            self,
+            self.tr("Replacement Annotations"),
+            self.tr(
+                "Replace the annotations the project database has for {} annotation files? "
+                "Changes made in the database that were not saved to a file will be left "
+                "out."
+            ).format(len(paths)),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+
+        def headline(state: ProjectImportState) -> str:
+            lines = [
+                self.tr("Replaced the annotations for {} annotation files.").format(
+                    len(state.imported)
+                )
+            ]
+            skipped = len(paths) - state.total
+            if skipped > 0:
+                lines.append(
+                    self.tr(
+                        "{} of the files chosen are not matched with a "
+                        "recording in the project, and were left out."
+                    ).format(skipped)
+                )
+            return "\n".join(lines)
+
+        self.run_project_import(
+            lambda: self.view_model.replace_annotations(paths),
+            lambda state: self.finish_project_update(state, headline(state)),
+            self.tr("Replacing annotations"),
+        )
+
+    def add_words(self):
+        """Make the word table of the project database from a table with a row for each
+        word, and say how many of the words of a tier it has"""
+        dir_path = self.view_model.dir_path
+        if dir_path is None:
+            return
+
+        csv_path, _ = QFileDialog.getOpenFileName(
+            self,
+            self.tr("Choose a table of words"),
+            dir_path,
+            self.tr("CSV files (*.csv *.tsv *.txt);;All files (*)"),
+        )
+        if csv_path == "":
+            return
+
+        view_model = self.view_model_factory.create(
+            WordImportViewModel, dir_path, csv_path
+        )
+        try:
+            view_model.prepare()
+        except (ValueError, OSError) as err:
+            QMessageBox.critical(self, self.tr("Add Words"), str(err))
+            return
+
+        dialog = WordImportDialog(view_model, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            QMessageBox.information(self, self.tr("Add Words"), dialog.result_text)
 
     @pyqtSlot()
     def rebuild_project(self):

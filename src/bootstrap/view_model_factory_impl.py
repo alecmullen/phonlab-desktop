@@ -15,6 +15,14 @@ from core.annotation.split_label import SplitLabel
 from core.annotation.update_label import UpdateLabel
 from core.annotation.update_node import UpdateNode
 from core.edit_audio.edit_audio import EditAudio
+from core.import_metadata.import_metadata import ImportMetadata
+from core.import_metadata.information_sources_file import SaveInformationSource
+from core.import_metadata.match_metadata import MatchMetadata
+from core.import_metadata.read_metadata_csv import ReadMetadataCsv
+from core.import_words.import_words import ImportWords
+from core.import_words.match_words import MatchWords
+from core.import_words.save_unmatched_words import SaveUnmatchedWords
+from core.import_words.word_source_file import SaveWordSource
 from core.load_audio.load_audio import LoadAudio
 from core.parse_textgrid.parse_textgrid import ParseTextGrid
 from core.parse_textgrid.write_textgrid import WriteTextGrid
@@ -50,10 +58,13 @@ from ui.base.dependency_factory import ViewModelFactory
 from ui.base.view_model import ViewModel
 from ui.document.document_view_model import DocumentViewModel
 from ui.main.main_view_model import MainViewModel
+from ui.metadata_import.metadata_import_view_model import MetadataImportViewModel
+from ui.metadata_import.state.metadata_import_state import InformationTarget
 from ui.project_layout.project_layout_view_model import ProjectLayoutViewModel
 from ui.spectral_slice.spectral_slice_view_model import SpectralSliceViewModel
 from ui.spectrogram.spectrogram_view_model import SpectrogramViewModel
 from ui.waveform.audio_wave_view_model import AudioWaveViewModel
+from ui.word_import.word_import_view_model import WordImportViewModel
 
 
 class ViewModelFactoryImpl(ViewModelFactory):
@@ -88,6 +99,11 @@ class ViewModelFactoryImpl(ViewModelFactory):
             view_model = self.create_main_view_model(*args, **kwargs)
         elif view_model_type is ProjectLayoutViewModel:
             view_model = self.create_project_layout_view_model(*args, **kwargs)
+        elif view_model_type is MetadataImportViewModel:
+            view_model = self.create_metadata_import_view_model(*args, **kwargs)
+        elif view_model_type is WordImportViewModel:
+            view_model = self.create_word_import_view_model(*args, **kwargs)
+
         elif view_model_type is SpectralSliceViewModel:
             view_model = self.create_spectral_slice_view_model(*args, **kwargs)
         if view_model is None:
@@ -189,6 +205,37 @@ class ViewModelFactoryImpl(ViewModelFactory):
             use_case_factory.provide(SaveProjectLayout),
             use_case_factory.provide(SuggestTalkerNames),
             use_case_factory.provide(PreviewAnnotationTable),
+        )
+
+    def create_metadata_import_view_model(
+        self, dir_path: str, csv_path: str, target: InformationTarget | None = None
+    ) -> MetadataImportViewModel:
+        use_case_factory = self.get_use_case_factory(dir_path)
+
+        return MetadataImportViewModel(
+            dir_path,
+            csv_path,
+            use_case_factory.provide(ReadMetadataCsv),
+            use_case_factory.provide(MatchMetadata),
+            use_case_factory.provide(ImportMetadata),
+            use_case_factory.provide(SaveInformationSource),
+            target,
+        )
+
+    def create_word_import_view_model(
+        self, dir_path: str, csv_path: str
+    ) -> WordImportViewModel:
+        use_case_factory = self.get_use_case_factory(dir_path)
+
+        return WordImportViewModel(
+            dir_path,
+            csv_path,
+            use_case_factory.provide(ReadMetadataCsv),
+            use_case_factory.provide(MatchWords),
+            use_case_factory.provide(ImportWords),
+            use_case_factory.provide(ListTierNames),
+            use_case_factory.provide(SaveUnmatchedWords),
+            use_case_factory.provide(SaveWordSource),
         )
 
     def create_audio_wave_view_model(self, channel_idx: int) -> AudioWaveViewModel:

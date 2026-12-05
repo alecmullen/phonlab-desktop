@@ -146,3 +146,6 @@ PROJECT_REPORT_EXAMPLES = 8
 # -- Legacy Annotation Formats --
 
 # -- Added Information (CSV files) --
+
+# -- Database Inspection --
+WORD_EXAMPLE_UNMATCHED = 8  # unmatched words shown in the word table dialog
