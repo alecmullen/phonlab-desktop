@@ -15,6 +15,7 @@ from core.transform_audio.filter_audio import FilterSpec
 from core.transform_audio.prep_audio import PrepAudio
 from ui.annotation.annotation_view_model import AnnotationViewModel
 from ui.annotation.state.add_tiers_state import AddTiersAction
+from ui.annotation.state.annotation_play_state import AnnotationPlayState
 from ui.annotation.state.annotation_selected_state import AnnotationSelectedState
 from ui.annotation.state.arrange_tiers_state import ArrangeTiersAction
 from ui.annotation.state.tier_display_state import TierDisplayState
@@ -27,6 +28,7 @@ from ui.document.state.audio_channel_state import (
     to_audio_state,
 )
 from ui.document.state.audio_loaded import AudioLoaded
+from ui.document.state.cursor_state import CursorState
 from ui.document.state.document_window_state import DocumentWindowState
 from ui.document.state.edit_command_state import EditCommandState
 from ui.document.state.load_progress_state import LoadProgressState
@@ -35,6 +37,7 @@ from ui.document.state.plot_layout_state import PlotLayoutState, PlotType
 from ui.document.state.select_state import SelectState
 from ui.document.state.status_message_state import StatusMessageState
 from ui.main.state.audio_open_options import AudioOpenOptionsState, ChannelMode
+from ui.spectral_slice.state.spectral_slice_action import SpectralSliceAction
 from ui.spectrogram.spectrogram_view_model import SpectrogramViewModel
 from ui.spectrogram.state.audio_prepped import AudioPrepped
 from ui.spectrogram.state.spectrogram_state import SpectrogramState
@@ -783,6 +786,38 @@ def test_on_sgram_state_change_forwards_progress_prepped_and_status_messages(
     ]
 
 
+def test_on_sgram_state_change_forwards_spectral_slice_action(
+    view_model: DocumentViewModel,
+):
+    received = []
+    view_model.subscribe(received.append)
+
+    view_model.on_sgram_state_change(SpectralSliceAction())
+
+    assert [type(s) for s in received] == [SpectralSliceAction]
+
+
+def test_on_wave_state_changed_forwards_spectral_slice_action(
+    view_model: DocumentViewModel,
+):
+    received = []
+    view_model.subscribe(received.append)
+
+    view_model.on_wave_state_changed(SpectralSliceAction())
+
+    assert [type(s) for s in received] == [SpectralSliceAction]
+
+
+def test_set_cursor_emits_cursor_state(view_model: DocumentViewModel):
+    received = []
+    view_model.subscribe(received.append)
+
+    view_model.set_cursor(1.25)
+    view_model.set_cursor(1.5, 2000.0)
+
+    assert received == [CursorState(1.25), CursorState(1.5, 2000.0)]
+
+
 # --------------------------- stereo channel deletion ---------------------------
 
 
@@ -1298,15 +1333,13 @@ def test_save_textgrid_delegates_to_annotation_view_model(
     )
 
 
-def test_on_annot_state_changed_selected_state_selects_and_plays(
+def test_on_annot_state_changed_play_state_plays_the_interval(
     view_model: DocumentViewModel, monkeypatch: pytest.MonkeyPatch
 ):
     calls = []
-    monkeypatch.setattr(
-        view_model, "select_and_play", lambda s, e: calls.append((s, e))
-    )
+    monkeypatch.setattr(view_model, "play_interval", lambda s, e: calls.append((s, e)))
 
-    view_model.on_annot_state_changed(AnnotationSelectedState(1.0, 2.5))
+    view_model.on_annot_state_changed(AnnotationPlayState(1.0, 2.5))
 
     assert calls == [(1.0, 2.5)]
 
@@ -1315,7 +1348,7 @@ def test_on_annot_state_changed_ignores_other_states(
     view_model: DocumentViewModel, monkeypatch: pytest.MonkeyPatch
 ):
     calls = []
-    monkeypatch.setattr(view_model, "select_and_play", lambda s, e: calls.append(1))
+    monkeypatch.setattr(view_model, "play_interval", lambda s, e: calls.append(1))
     view_model.state_changed.connect(lambda s: calls.append(s))
 
     view_model.on_annot_state_changed(State())
@@ -1323,15 +1356,27 @@ def test_on_annot_state_changed_ignores_other_states(
     assert calls == []
 
 
-def test_select_and_play_selects_range_and_plays_it(view_model: DocumentViewModel):
+def test_play_interval_plays_the_range_without_selecting_it(
+    view_model: DocumentViewModel,
+):
     load_signal(view_model, np.arange(4000), 1000)
 
-    view_model.select_and_play(1.0, 2.0)
+    view_model.play_interval(1.0, 2.0)
 
-    assert view_model.select_state.sel_start == pytest.approx(1.0)
-    assert view_model.select_state.sel_end == pytest.approx(2.0)
+    assert view_model.select_state == SelectState()
     player = view_model.audio_player
     assert len(player.played) == 1
+
+
+def test_play_interval_keeps_an_existing_selection(view_model: DocumentViewModel):
+    load_signal(view_model, np.arange(4000), 1000)
+    view_model.start_selection(0.5)
+    view_model.continue_selection(3.0)
+    selection = view_model.select_state
+
+    view_model.play_interval(1.0, 2.0)
+
+    assert view_model.select_state == selection
 
 
 def test_parse_textgrid_delegates_to_annotation_view_model(

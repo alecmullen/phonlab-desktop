@@ -55,29 +55,17 @@ class Recording:
         Other variables taken from folder and file names (`dialect`, `session`...)."""
 
     file_stem: str
-    # for a recording stored as one file per channel, the first channel's file
     audio_file: str | None = None
     annotation_file: str | None = None
-    # tier name -> path, for tiers of the annotation kept in files of their own
     tier_files: dict[str, str] = field(default_factory=dict)
-    # channel label -> path, for recordings stored as one file per channel
     channel_files: dict[str, str] = field(default_factory=dict)
-    # channel label -> talker on that channel
     channel_talkers: dict[str, str] = field(default_factory=dict)
-    # kind of data file (e.g. a time series that goes with the audio) -> path
     data_files: dict[str, str] = field(default_factory=dict)
-    # a video of the recording, if the project has one
     video_file: str | None = None
-    # how far, in seconds, the media is offset from the times of the annotation, as
-    # the annotation file (ELAN's) says; the times in the database are not changed
     media_offset: float | None = None
-    # who the layout (folders and file names) says is the talker; kept when the
-    # annotation file names talkers of its own, which are then `talkers`
     target_talker: str | None = None
-    # tier name -> its talker, where the annotation file names roles, not people
     tier_talkers: dict[str, str] = field(default_factory=dict)
     talkers: list[str] = field(default_factory=list)
-    # any other variable taken from the folder or file names (dialect, session...)
     fields: dict[str, str] = field(default_factory=dict)
 
 
