@@ -165,9 +165,31 @@ def load_layout(dir_path: str) -> ProjectLayout | None:
 def save_layout(dir_path: str, layout: ProjectLayout) -> None:
     """Save a layout in a project's `phonlab.toml`, keeping its other settings.
 
-    The file is TOML and can be edited by hand. The layout is its `[import]` section (see
-    `ProjectLayout` for its keys); other sections, such as `[corpus]` (see `save_corpus`),
-    are left as they are.
+    The file is TOML and can be edited by hand. The layout is its `[import]` section:
+
+    .. code-block:: toml
+
+        [import]
+        version = 1
+        audio_ext = [".wav"]
+        annotation_ext = ".cha"
+        annotation_dir = "Annotation"
+        include_unpaired_audio = true
+
+        [[import.levels]]        # one for each depth that means something
+        depth = 2
+        field = "region"
+
+        [[import.levels]]
+        depth = 3
+        field = ""
+        template = "{session}-{agegroup}"
+
+        [import.filename]
+        template = "re:(?P<gender>[fm])_(?P<num>\\d+)"
+
+        [import.talker]
+        template = "{region}_{session}_{agegroup}_{gender}_{num}"
 
     Parameters
     ----------
