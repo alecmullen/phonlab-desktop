@@ -37,6 +37,7 @@ from ui.annotation.annotation_plot import AnnotationPlot
 from ui.annotation.component.tier_display_dialog import TierDisplayDialog
 from ui.annotation.component.tier_font_dialog import TierFontDialog
 from ui.annotation.component.tier_search_dialog import TierSearchDialog
+from ui.annotation.state.arrange_tiers_state import ArrangeTiersAction
 from ui.annotation.state.tier_display_state import TierDisplayState
 from ui.annotation.state.tier_search_state import (
     TierLabelsChangedState,
@@ -1798,7 +1799,9 @@ def test_open_single_document_accepts_textgrid_with_any_case_suffix(
 # --------------------------- annotation menu ---------------------------
 
 
-def test_annotation_menu_offers_tier_and_export_actions(main_window: MainWindow):
+def test_annotation_menu_offers_tier_rebuild_and_export_actions(
+    main_window: MainWindow,
+):
     menu = next(
         action.menu()
         for action in main_window.menuBar().actions()
@@ -1809,6 +1812,7 @@ def test_annotation_menu_offers_tier_and_export_actions(main_window: MainWindow)
         main_window.add_tiers_action,
         main_window.arrange_tiers_action,
         main_window.choose_fonts_action,
+        main_window.rebuild_annotation_action,
         main_window.export_annotation_action,
     ]
 
@@ -2931,6 +2935,178 @@ def test_the_project_can_be_closed_after_the_database_window_was_closed(
     assert main_window.database_dialog is None
     main_window.close_project()  # used to raise: the window was already deleted
     database.engine.dispose()
+
+
+def test_the_context_menu_can_ask_for_the_tiers_to_be_shown_and_ordered(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch
+):
+    add_stemmed_document(main_window, "a")
+    asked: list = []
+    monkeypatch.setattr(
+        TierDisplayDialog,
+        "get_tiers",
+        staticmethod(lambda tiers, parent=None: asked.append(tiers)),
+    )
+
+    main_window.on_doc_state_change(ArrangeTiersAction())
+
+    assert len(asked) == 1
+
+
+# --------------------------- annotation formats ---------------------------
+
+
+def test_rebuild_annotation_action_needs_a_project_file_in_the_current_tab(
+    main_window: MainWindow, tmp_path: Path
+):
+    assert not main_window.rebuild_annotation_action.isEnabled()
+
+    add_document(main_window)  # a tab that is not a project file
+    assert not main_window.rebuild_annotation_action.isEnabled()
+
+    add_project_document(main_window, tmp_path)
+    assert main_window.rebuild_annotation_action.isEnabled()
+
+    main_window.tab_widget.setCurrentIndex(0)
+    assert not main_window.rebuild_annotation_action.isEnabled()
+
+
+def test_rebuild_annotation_replaces_the_annotation_with_the_textgrid_when_user_says_yes(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    make_project(tmp_path, "a.wav", "a.TextGrid", "b.wav", "b.TextGrid")
+    loaded, asked = stub_overwrite_scenario(
+        monkeypatch, True, QMessageBox.StandardButton.Yes
+    )
+    add_project_document(main_window, tmp_path, "b")
+
+    main_window.rebuild_annotation()
+
+    assert loaded == [("b.TextGrid", True)]
+    assert asked == ["Overwrite the existing database with annotation from b.TextGrid?"]
+
+
+def test_rebuild_annotation_does_nothing_when_user_says_no(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    make_project(tmp_path, "a.wav", "a.TextGrid")
+    loaded, asked = stub_overwrite_scenario(
+        monkeypatch, True, QMessageBox.StandardButton.No
+    )
+    add_project_document(main_window, tmp_path)
+
+    main_window.rebuild_annotation()
+
+    assert loaded == []
+    assert len(asked) == 1
+
+
+def test_rebuild_annotation_does_not_ask_when_the_annotation_is_empty(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    make_project(tmp_path, "a.wav", "a.TextGrid")
+    loaded, asked = stub_overwrite_scenario(monkeypatch, False)
+    add_project_document(main_window, tmp_path)
+
+    main_window.rebuild_annotation()
+
+    assert loaded == [("a.TextGrid", False)]
+    assert asked == []
+
+
+def test_rebuild_annotation_reports_a_file_without_a_textgrid(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    make_project(tmp_path, "a.wav")
+    loaded, asked = stub_overwrite_scenario(monkeypatch, True)
+    messages = capture_information(monkeypatch)
+    add_project_document(main_window, tmp_path)
+
+    main_window.rebuild_annotation()
+
+    assert loaded == [] and asked == []
+    assert messages == ["There is no TextGrid for a in the project directory."]
+
+
+def test_rebuild_annotation_does_nothing_without_a_current_document(
+    main_window: MainWindow, tmp_path: Path
+):
+    main_window.view_model.set_dir_path(str(tmp_path))
+
+    main_window.rebuild_annotation()  # does not raise
+
+
+@pytest.mark.parametrize("name", ["a.eaf", "a.srt", "a.EAF", "a.SRT"])
+def test_open_single_document_accepts_elan_and_subtitle_files(
+    main_window: MainWindow, tmp_path: Path, opened: list, name: str
+):
+    wav, annotation = str(tmp_path / "a.wav"), str(tmp_path / name)
+
+    main_window.open_single_document([wav, annotation], str(tmp_path))
+
+    assert opened == [([("a", wav, annotation)], str(tmp_path))]
+
+
+def test_a_sound_file_on_its_own_is_offered_the_annotation_next_to_it(
+    main_window: MainWindow,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    opened: list,
+):
+    wav, srt = str(tmp_path / "a.wav"), str(tmp_path / "a.srt")
+    (tmp_path / "a.srt").write_text("")
+    offered = []
+
+    def ask(parent: object, audio_file: str, annotation_files: list[str]) -> str:
+        offered.append((audio_file, annotation_files))
+        return annotation_files[0]
+
+    monkeypatch.setattr(main_window_module, "ask_open_with_annotation", ask)
+
+    main_window.open_single_document([wav])
+
+    assert offered == [(wav, [srt])]
+    assert opened == [([(str(tmp_path / "a"), wav, srt)], None)]
+
+
+def test_a_sound_file_is_opened_alone_when_the_annotation_offered_is_declined(
+    main_window: MainWindow,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    opened: list,
+):
+    wav = str(tmp_path / "a.wav")
+    (tmp_path / "a.eaf").write_text("")
+    monkeypatch.setattr(
+        main_window_module, "ask_open_with_annotation", lambda *args: None
+    )
+
+    main_window.open_single_document([wav])
+
+    assert opened == [([(str(tmp_path / "a"), wav, None)], None)]
+
+
+def test_no_annotation_is_offered_when_one_is_chosen_or_the_file_is_in_the_project(
+    main_window: MainWindow,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    opened: list,
+):
+    (tmp_path / "a.srt").write_text("")
+    (tmp_path / "b.srt").write_text("")
+    asked = []
+    monkeypatch.setattr(
+        main_window_module,
+        "ask_open_with_annotation",
+        lambda *args: asked.append(args),
+    )
+
+    main_window.open_single_document(
+        [str(tmp_path / "a.wav"), str(tmp_path / "a.TextGrid")]
+    )
+    main_window.open_single_document([str(tmp_path / "b.wav")], str(tmp_path))
+
+    assert asked == []
 
 
 # --------------------------- spectral slice window ---------------------------
