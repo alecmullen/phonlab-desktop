@@ -94,8 +94,6 @@ class DataAnnotationRepository(AnnotationRepository):
     def create_nodes(
         self, annotation_id: int, nodes: list[float], same_threshold: float = 0.0
     ) -> dict[int, float]:
-        # A time that is within the threshold of a node the annotation already has
-        # is that node. The nodes are read once, not looked up for every time.
         existing = self.local_datasource.list_nodes(annotation_id)
         existing_times = [node.time for node in existing]
 
