@@ -6,8 +6,8 @@ import tomli_w
 
 from core.base.use_case_sync import UseCaseSync
 from core.import_metadata.entity.information_source import InformationSource
-from phonlab_project.metadata import MetadataTarget
-from res.constants import INFORMATION_TOML_KEY
+from core.import_metadata.entity.metadata import MetadataTarget
+from core.project.constants import INFORMATION_TOML_KEY
 
 TOML_NAME = "phonlab.toml"
 

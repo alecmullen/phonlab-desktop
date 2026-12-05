@@ -30,16 +30,16 @@ import ui.document.document_view as doc_view_module
 import ui.main.main_window as main_window_module
 from core.annotation.entity.annotation import AnnotationLabel, AnnotationType
 from core.import_metadata.entity.information_source import InformationSource
+from core.import_metadata.entity.metadata import MetadataTarget
 from core.import_metadata.information_sources_file import SaveInformationSource
 from core.load_audio.entity.audio_signal import AudioSignal
+from core.project_layout.entity.project_layout import ChannelRole, ProjectLayout
 from core.project_layout.project_layout_file import SaveProjectLayout
 from core.save_audio.save_audio import SaveAudio
 from core.settings.app_settings import settings
 from data.annotation.datasource.annotation_datasource import AnnotationDataSource
 from data.annotation.repository.annotation_repository import DataAnnotationRepository
 from data.base.database import SQLiteDatabase
-from phonlab_project.layout.project_layout import ChannelRole, ProjectLayout
-from phonlab_project.metadata import MetadataTarget
 from ui.annotation.annotation_plot import AnnotationPlot
 from ui.annotation.component.tier_display_dialog import TierDisplayDialog
 from ui.annotation.component.tier_font_dialog import TierFontDialog
@@ -71,29 +71,14 @@ from ui.main.state.audio_open_options import AudioOpenOptionsState
 from ui.main.state.openable_file import OpenableFile
 from ui.metadata_import.metadata_import_dialog import MetadataImportDialog
 from ui.project_layout.project_layout_dialog import ProjectLayoutDialog
+from ui.spectral_slice.spectral_slice_window import SpectralSliceWindow
+from ui.spectral_slice.state.spectral_slice_action import SpectralSliceAction
 from ui.word_import.word_import_dialog import WordImportDialog
 
 
 @pytest.fixture(autouse=True)
 def disable_zero_crossing_snapping(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(settings, "cut_and_paste_at_zero_crossings", False)
-
-
-@pytest.fixture(autouse=True)
-def accept_layout_dialog(
-    monkeypatch: pytest.MonkeyPatch,
-) -> list[ProjectLayoutDialog]:
-    """The dialog that asks how a new project is organized answers "Use This Layout"
-    at once; the dialogs shown are returned"""
-    shown: list[ProjectLayoutDialog] = []
-
-    def exec_(self: ProjectLayoutDialog) -> int:
-        shown.append(self)
-        self.accept_layout()
-        return self.result()
-
-    monkeypatch.setattr(ProjectLayoutDialog, "exec", exec_)
-    return shown
 
 
 @pytest.fixture
@@ -438,43 +423,6 @@ def test_select_project_does_nothing_when_dialog_is_cancelled(
     assert opened == []
 
 
-class FakeSplash:
-    def __init__(self):
-        self.closed = False
-
-    def close(self):
-        self.closed = True
-
-
-def test_the_splash_card_goes_away_once_something_is_chosen_to_open(
-    main_window: MainWindow,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    opened: list,
-):
-    make_project(tmp_path, "a.wav", "a.TextGrid")
-    splash = FakeSplash()
-    main_window.splash = splash  # type: ignore[assignment]
-    patch_directory_dialog(monkeypatch, str(tmp_path))
-    capture_information(monkeypatch)
-
-    main_window.select_path_to_open()
-
-    assert splash.closed is True and main_window.splash is None
-
-
-def test_the_splash_card_stays_when_the_open_dialog_is_cancelled(
-    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, opened: list
-):
-    splash = FakeSplash()
-    main_window.splash = splash  # type: ignore[assignment]
-    patch_directory_dialog(monkeypatch, "")
-
-    main_window.select_path_to_open()
-
-    assert splash.closed is False and main_window.splash is splash
-
-
 def run_import_job(main_window: MainWindow):
     """Runs the recorded project import job synchronously, as the worker would"""
     job = main_window.view_model.job_managers["project_import"].jobs[0]
@@ -529,7 +477,6 @@ def test_opening_a_project_file_opens_its_folder_as_a_project(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     opened: list,
-    project_repository: SeedableAnnotationRepository,
     marker: str,
 ):
     make_project(tmp_path, "a.wav", database=True)
@@ -537,9 +484,10 @@ def test_opening_a_project_file_opens_its_folder_as_a_project(
 
     main_window.select_path_to_open()
 
-    assert opened == [
-        ([OpenableFile("a", str(tmp_path / "a.wav"), None)], str(tmp_path))
-    ]
+    [(files, dir_path)] = opened
+    assert dir_path == str(tmp_path)
+    # the file stem, the audio file and no annotation: what is read from the project
+    assert [tuple(file[:3]) for file in files] == [("a", str(tmp_path / "a.wav"), None)]
 
 
 def test_the_open_dialog_lists_project_files(main_window: MainWindow):
@@ -630,57 +578,6 @@ def test_select_project_reports_unreadable_textgrid_and_still_opens(
         "Found 1 annotation files and built the project database.",
         "Could not read the annotation file for: a",
     ]
-    assert len(opened) == 1
-
-
-def test_select_project_shows_reading_progress_while_building_the_database(
-    main_window: MainWindow,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    opened: list,
-):
-    make_project(tmp_path, "a.wav", "a.TextGrid", "b.wav", "b.TextGrid")
-    patch_directory_dialog(monkeypatch, str(tmp_path))
-    capture_information(monkeypatch)
-    main_window.select_path_to_open()
-    job = main_window.view_model.job_managers["project_import"].jobs[0]
-    results = iter(job.task)
-
-    job.on_success(next(results))  # the project's files are being looked through
-
-    dialog = main_window.progress_dialog
-    assert dialog is not None
-    assert dialog.windowTitle() == "Importing the project database"
-    assert dialog.labelText() == "Looking through the project's files…"
-    for _ in range(3):  # registered, TextGrids counted, first one about to be read
-        job.on_success(next(results))
-    assert dialog.maximum() == 2
-    assert dialog.labelText() == (
-        "Reading annotations: 0 of 2 done\nNow reading a.TextGrid"
-    )
-    for result in results:
-        job.on_success(result)
-        if main_window.progress_dialog is not None:
-            # the label keeps its height between files, so the next name has room
-            assert main_window.progress_dialog.labelText().count("\n") == 1
-    assert main_window.progress_dialog is None
-    assert len(opened) == 1
-
-
-def test_select_project_reports_nothing_when_it_has_no_textgrids(
-    main_window: MainWindow,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    opened: list,
-):
-    make_project(tmp_path, "a.wav")
-    patch_directory_dialog(monkeypatch, str(tmp_path))
-    messages = capture_information(monkeypatch)
-
-    main_window.select_path_to_open()
-    run_import_job(main_window)
-
-    assert messages == []
     assert len(opened) == 1
 
 
@@ -856,6 +753,20 @@ def closed_databases(main_window: MainWindow) -> list[str]:
     closed: list[str] = []
     main_window.view_model.close_project_database = closed.append
     return closed
+
+
+def add_project_document(
+    main_window: MainWindow, tmp_path: Path, file_stem: str = "a"
+) -> DocumentView:
+    """A tab for a file of the project in tmp_path, as `open_files` creates it"""
+    main_window.view_model.set_dir_path(str(tmp_path))
+    vm = main_window.view_model_factory.create(
+        DocumentViewModel, file_stem, str(tmp_path)
+    )
+    doc = DocumentView(vm)
+    main_window.tab_widget.addTab(doc, f"{file_stem}.wav")
+    main_window.tab_widget.setCurrentIndex(main_window.tab_widget.count() - 1)
+    return doc
 
 
 def test_opening_a_project_closes_every_open_tab_and_the_open_project(
@@ -1512,20 +1423,133 @@ def test_close_event_cleans_up_all_documents_and_accepts(main_window: MainWindow
     assert event.isAccepted() is True
 
 
+# --------------------------- Ctrl+L with several documents open ---------------------------
+
+
+def open_two_documents_with_annotation(
+    main_window: MainWindow, qtbot: QtBot
+) -> tuple[DocumentView, DocumentView]:
+    docs = []
+    for name in ("one.wav", "two.wav"):
+        doc = add_document(main_window, name)
+        load_signal(doc, np.zeros(2000), fs=1000)
+        doc.view_model.toggle_annotations()
+        QApplication.processEvents()
+        docs.append(doc)
+    main_window.show()
+    qtbot.waitExposed(main_window)
+    main_window.activateWindow()
+    QApplication.processEvents()
+    return docs[0], docs[1]
+
+
+def test_ctrl_l_is_not_ambiguous_with_two_documents_open(
+    main_window: MainWindow, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+):
+    from PyQt6.QtCore import qInstallMessageHandler
+    from PyQt6.QtTest import QTest
+
+    open_two_documents_with_annotation(main_window, qtbot)
+    messages: list[str] = []
+    previous = qInstallMessageHandler(lambda mode, ctx, msg: messages.append(msg))
+    try:
+        QTest.keyClick(main_window, Qt.Key.Key_L, Qt.KeyboardModifier.ControlModifier)
+        QApplication.processEvents()
+    finally:
+        qInstallMessageHandler(previous)
+
+    assert [m for m in messages if "mbiguous" in m] == []
+
+
+def test_ctrl_l_reaches_the_annotation_of_the_document_on_screen_only(
+    main_window: MainWindow, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+):
+    from PyQt6.QtTest import QTest
+
+    first, second = open_two_documents_with_annotation(main_window, qtbot)
+    reached: list[DocumentView] = []
+    for doc in (first, second):
+        plot = next(p for p in doc.document_plots if isinstance(p, AnnotationPlot))
+        plot.update_selection_region(0.1, 0.2)  # Create Label needs a selection
+        plot.create_label_action.triggered.connect(lambda *_, d=doc: reached.append(d))
+
+    QTest.keyClick(main_window, Qt.Key.Key_L, Qt.KeyboardModifier.ControlModifier)
+    QApplication.processEvents()
+
+    assert reached == [second]  # the second tab is the one on screen
+
+
+# --------------------------- spectrogram only for the shown tab ---------------------------
+
+
+def test_only_the_current_tab_is_shown(main_window: MainWindow):
+    first = add_document(main_window, "one.wav")
+    second = add_document(main_window, "two.wav")
+    third = add_document(main_window, "three.wav")
+
+    assert [d.view_model.is_shown for d in (first, second, third)] == [
+        False,
+        False,
+        True,
+    ]
+
+
+def test_switching_tabs_changes_which_document_is_shown(main_window: MainWindow):
+    first = add_document(main_window, "one.wav")
+    second = add_document(main_window, "two.wav")
+
+    main_window.tab_widget.setCurrentIndex(0)
+
+    assert first.view_model.is_shown
+    assert not second.view_model.is_shown
+
+
+def test_closing_the_current_tab_shows_the_one_that_becomes_current(
+    main_window: MainWindow,
+):
+    first = add_document(main_window, "one.wav")
+    add_document(main_window, "two.wav")
+    assert not first.view_model.is_shown
+
+    main_window.close_current_tab()
+
+    assert main_window.tab_widget.count() == 1
+    assert first.view_model.is_shown
+
+
+def test_clip_tab_opens_hidden_behind_its_source(main_window: MainWindow):
+    source = add_document(main_window, "source.wav")
+    load_signal(source, np.arange(10000), fs=1000)
+    source.view_model.start_selection(2.0)
+    source.view_model.continue_selection(3.0)
+
+    main_window.copy_selection()
+
+    assert main_window.tab_widget.count() == 2
+    clip = main_window.tab_widget.widget(1)
+    assert isinstance(clip, DocumentView)
+    assert not clip.view_model.is_shown
+    assert source.view_model.is_shown
+
+
 # --------------------------- project menu ---------------------------
 
 
 def test_project_actions_are_disabled_until_a_project_is_open(
     main_window: MainWindow, tmp_path: Path
 ):
-    assert not main_window.add_files_action.isEnabled()
-    assert not main_window.rebuild_action.isEnabled()
+    actions = (
+        main_window.add_files_action,
+        main_window.rebuild_action,
+        main_window.project_layout_action,
+        main_window.inspect_database_action,
+    )
+    assert [action.isEnabled() for action in actions] == [False] * 4
 
     main_window.view_model.set_dir_path(str(tmp_path))
     main_window.update_project_actions()
 
-    assert main_window.add_files_action.isEnabled()
-    assert main_window.rebuild_action.isEnabled()
+    assert [action.isEnabled() for action in actions] == [True] * 4
 
 
 def test_menus_are_ordered_file_edit_project_annotation_view(main_window: MainWindow):
@@ -1552,17 +1576,82 @@ def test_project_menu_lists_the_project_actions(main_window: MainWindow):
     ]
 
 
-def test_save_window_layout_is_in_the_project_menu_not_the_file_menu(
-    main_window: MainWindow,
-):
-    def menu_named(name: str) -> QMenu:
-        return next(
-            action.menu()
-            for action in main_window.menuBar().actions()
-            if action.text().replace("&", "") == name
-        )
+@pytest.fixture(autouse=True)
+def layout_dialogs(monkeypatch: pytest.MonkeyPatch) -> list[ProjectLayoutDialog]:
+    """The dialog that asks how a project is organized answers "Use This Layout" at
+    once; the dialogs shown are returned"""
+    shown: list[ProjectLayoutDialog] = []
 
-    assert main_window.save_layout_action not in menu_named("File").actions()
+    def exec_(self: ProjectLayoutDialog) -> int:
+        shown.append(self)
+        self.accept_layout()
+        return self.result()
+
+    monkeypatch.setattr(ProjectLayoutDialog, "exec", exec_)
+    return shown
+
+
+def test_editing_the_layout_shows_the_dialog_even_if_nothing_needs_deciding(
+    main_window: MainWindow,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    layout_dialogs: list[ProjectLayoutDialog],
+):
+    make_project(tmp_path, "a.wav", "a.TextGrid", database=True)
+    main_window.view_model.set_dir_path(str(tmp_path))
+    messages = capture_information(monkeypatch)
+
+    main_window.edit_project_layout()
+
+    assert len(layout_dialogs) == 1  # asked although nothing needed deciding
+    assert "[import]" in (tmp_path / "phonlab.toml").read_text()
+    run_import_job(main_window)
+    assert messages == ["The project layout has been applied."]
+
+
+def test_cancelling_the_layout_dialog_saves_nothing(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    make_project(tmp_path, "a.wav")
+    main_window.view_model.set_dir_path(str(tmp_path))
+    monkeypatch.setattr(
+        ProjectLayoutDialog, "exec", lambda self: QDialog.DialogCode.Rejected
+    )
+
+    main_window.edit_project_layout()
+
+    assert "[import]" not in (tmp_path / "phonlab.toml").read_text()
+    assert "project_import" not in main_window.view_model.job_managers
+
+
+def test_editing_the_layout_without_a_project_does_nothing(
+    main_window: MainWindow, layout_dialogs: list[ProjectLayoutDialog]
+):
+    main_window.edit_project_layout()
+
+    assert layout_dialogs == []
+
+
+def test_a_layout_that_cannot_be_read_is_reported(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    make_project(tmp_path, "a.wav")
+    main_window.view_model.set_dir_path(str(tmp_path))
+    errors: list[str] = []
+    monkeypatch.setattr(
+        QMessageBox,
+        "critical",
+        staticmethod(lambda parent, title, text, *a: errors.append(text)),
+    )
+
+    def fail(*args: object, **kwargs: object) -> bool:
+        raise ValueError("cannot read the project")
+
+    monkeypatch.setattr(ProjectLayoutDialog, "review_layout", staticmethod(fail))
+
+    main_window.edit_project_layout()
+
+    assert errors == ["cannot read the project"]
 
 
 def capture_information(monkeypatch: pytest.MonkeyPatch) -> list[str]:
@@ -1573,144 +1662,6 @@ def capture_information(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         staticmethod(lambda parent, title, text, *a: messages.append(text)),
     )
     return messages
-
-
-def test_add_new_files_asks_what_to_add_and_does_that(
-    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch
-):
-    done: list[str] = []
-    for name in (
-        "add_new_annotations",
-        "replace_annotations",
-        "add_talkers",
-        "add_words",
-    ):
-        monkeypatch.setattr(main_window, name, lambda name=name: done.append(name))
-    answers = iter([NEW_ANNOTATIONS, REPLACEMENT_ANNOTATIONS, TALKERS, WORDS, None])
-    monkeypatch.setattr(
-        AddToProjectDialog, "get_choice", staticmethod(lambda parent: next(answers))
-    )
-
-    for _ in range(5):
-        main_window.add_new_files()
-
-    assert done == [
-        "add_new_annotations",
-        "replace_annotations",
-        "add_talkers",
-        "add_words",
-    ]  # and nothing when the dialog is cancelled
-
-
-def test_add_new_annotations_says_when_there_is_nothing_new(
-    main_window: MainWindow,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-):
-    make_project(tmp_path, "a.wav", "a.TextGrid", database=True)
-    main_window.view_model.set_dir_path(str(tmp_path))
-    messages = capture_information(monkeypatch)
-    main_window.add_new_annotations()
-    run_import_job(main_window)
-    messages.clear()
-    main_window.view_model.job_managers.clear()
-
-    main_window.add_new_annotations()
-    run_import_job(main_window)
-
-    assert messages == ["There are no new annotations to add."]
-
-
-def choose_textgrids(monkeypatch: pytest.MonkeyPatch, paths: list[Path]) -> list[str]:
-    """Answers the dialog for TextGrids with `paths`, and the question with Yes"""
-    questions: list[str] = []
-    monkeypatch.setattr(
-        QFileDialog,
-        "getOpenFileNames",
-        staticmethod(lambda *a, **k: ([str(p) for p in paths], "")),
-    )
-
-    def question(parent: object, title: str, text: str, *a: object):  # noqa: ANN202
-        questions.append(text)
-        return QMessageBox.StandardButton.Yes
-
-    monkeypatch.setattr(QMessageBox, "question", staticmethod(question))
-    return questions
-
-
-def test_replacement_annotations_overwrite_the_ones_in_the_database(
-    main_window: MainWindow,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    project_repository: SeedableAnnotationRepository,
-):
-    make_project(tmp_path, "a.wav", "a.TextGrid", "b.wav", "b.TextGrid")
-    main_window.view_model.set_dir_path(str(tmp_path))
-    messages = capture_information(monkeypatch)
-    main_window.add_new_annotations()
-    run_import_job(main_window)
-    for stem in ("a", "b"):
-        repository_id = project_repository.find_annotation_by_file_stem(stem).get_id()  # type: ignore[union-attr]
-        project_repository.clear_annotation(repository_id)
-        project_repository.create_types(repository_id, [AnnotationType("edited", [])])
-    messages.clear()
-    main_window.view_model.job_managers.clear()
-    questions = choose_textgrids(monkeypatch, [tmp_path / "a.TextGrid"])
-
-    main_window.replace_annotations()
-    run_import_job(main_window)
-
-    a = project_repository.find_annotation_by_file_stem("a")
-    b = project_repository.find_annotation_by_file_stem("b")
-    assert a is not None and [t.type for t in a.types] == ["word"]  # replaced
-    assert b is not None and [t.type for t in b.types] == ["edited"]  # not chosen
-    assert "1 annotation files" in questions[0]
-    assert messages == ["Replaced the annotations for 1 annotation files."]
-
-
-def test_replacement_says_which_chosen_textgrids_belong_to_no_recording(
-    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-):
-    make_project(tmp_path, "a.wav", "a.TextGrid", "orphan.TextGrid")
-    main_window.view_model.set_dir_path(str(tmp_path))
-    messages = capture_information(monkeypatch)
-    choose_textgrids(
-        monkeypatch, [tmp_path / "a.TextGrid", tmp_path / "orphan.TextGrid"]
-    )
-
-    main_window.replace_annotations()
-    run_import_job(main_window)
-
-    assert (
-        messages[0].splitlines()[0]
-        == "Replaced the annotations for 1 annotation files."
-    )
-    assert "1 of the files chosen are not matched with a recording" in messages[0]
-
-
-def test_replacement_does_nothing_when_no_textgrid_is_chosen_or_it_is_not_confirmed(
-    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-):
-    make_project(tmp_path, "a.wav", "a.TextGrid")
-    main_window.view_model.set_dir_path(str(tmp_path))
-    monkeypatch.setattr(
-        QFileDialog, "getOpenFileNames", staticmethod(lambda *a, **k: ([], ""))
-    )
-
-    main_window.replace_annotations()
-
-    assert "project_import" not in main_window.view_model.job_managers
-
-    choose_textgrids(monkeypatch, [tmp_path / "a.TextGrid"])
-    monkeypatch.setattr(
-        QMessageBox,
-        "question",
-        staticmethod(lambda *a, **k: QMessageBox.StandardButton.No),
-    )
-
-    main_window.replace_annotations()
-
-    assert "project_import" not in main_window.view_model.job_managers
 
 
 def test_add_new_files_registers_new_stems_and_reads_textgrids_for_empty_ones(
@@ -1842,166 +1793,6 @@ def test_rebuild_project_rereads_textgrids_into_a_new_database(
     assert reloaded == [doc.view_model]
 
 
-def rebuild_a_project_that_remembers_information(
-    main_window: MainWindow,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    csv_text: str | None,
-) -> list[str]:
-    """Rebuilds a project with two talker folders that remembers a talkers CSV file,
-    which is written first unless `csv_text` is None. Returns the messages shown"""
-    make_project(tmp_path)
-    for talker in ("t1", "t2"):
-        (tmp_path / talker).mkdir()
-        (tmp_path / talker / "a.wav").write_bytes(b"")
-        write_simple_textgrid(tmp_path / talker / "a.TextGrid")
-    if csv_text is not None:
-        (tmp_path / "talkers.csv").write_text(csv_text)
-    SaveInformationSource()(
-        str(tmp_path),
-        InformationSource(
-            "talkers.csv", MetadataTarget.TALKER, "talker", {"age": "age"}
-        ),
-    )
-    main_window.view_model.set_dir_path(str(tmp_path))
-    monkeypatch.setattr(
-        QMessageBox,
-        "question",
-        staticmethod(lambda *args, **kwargs: QMessageBox.StandardButton.Yes),
-    )
-    messages = capture_information(monkeypatch)
-
-    main_window.rebuild_project()
-    run_import_job(main_window)
-    return messages
-
-
-def test_rebuilding_adds_the_remembered_csv_information_to_the_new_database(
-    main_window: MainWindow,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    project_repository: SeedableAnnotationRepository,
-):
-    messages = rebuild_a_project_that_remembers_information(
-        main_window, monkeypatch, tmp_path, "talker,age\nt1,31\nt2,45\n"
-    )
-
-    assert project_repository.read_metadata(MetadataTarget.TALKER) == {
-        "t1": {"age": 31},
-        "t2": {"age": 45},
-    }
-    assert messages == ["The project database has been rebuilt."]
-
-
-def test_rebuilding_reports_remembered_information_that_cannot_be_added(
-    main_window: MainWindow,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    project_repository: SeedableAnnotationRepository,
-):
-    messages = rebuild_a_project_that_remembers_information(
-        main_window, monkeypatch, tmp_path, None
-    )
-
-    assert project_repository.read_metadata(MetadataTarget.TALKER) == {}
-    assert "Could not add the information from talkers.csv" in messages[0]
-    assert messages[0].startswith("The project database has been rebuilt.\n")
-
-
-def add_project_document(
-    main_window: MainWindow, tmp_path: Path, file_stem: str = "a"
-) -> DocumentView:
-    """A tab for a file of the project in tmp_path, as `open_files` creates it"""
-    main_window.view_model.set_dir_path(str(tmp_path))
-    vm = main_window.view_model_factory.create(
-        DocumentViewModel, file_stem, str(tmp_path)
-    )
-    doc = DocumentView(vm)
-    main_window.tab_widget.addTab(doc, f"{file_stem}.wav")
-    main_window.tab_widget.setCurrentIndex(main_window.tab_widget.count() - 1)
-    return doc
-
-
-def test_rebuild_annotation_action_needs_a_project_file_in_the_current_tab(
-    main_window: MainWindow, tmp_path: Path
-):
-    assert not main_window.rebuild_annotation_action.isEnabled()
-
-    add_document(main_window)  # a tab that is not a project file
-    assert not main_window.rebuild_annotation_action.isEnabled()
-
-    add_project_document(main_window, tmp_path)
-    assert main_window.rebuild_annotation_action.isEnabled()
-
-    main_window.tab_widget.setCurrentIndex(0)
-    assert not main_window.rebuild_annotation_action.isEnabled()
-
-
-def test_rebuild_annotation_replaces_the_annotation_with_the_textgrid_when_user_says_yes(
-    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-):
-    make_project(tmp_path, "a.wav", "a.TextGrid", "b.wav", "b.TextGrid")
-    loaded, asked = stub_overwrite_scenario(
-        monkeypatch, True, QMessageBox.StandardButton.Yes
-    )
-    add_project_document(main_window, tmp_path, "b")
-
-    main_window.rebuild_annotation()
-
-    assert loaded == [("b.TextGrid", True)]
-    assert asked == ["Overwrite the existing database with annotation from b.TextGrid?"]
-
-
-def test_rebuild_annotation_does_nothing_when_user_says_no(
-    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-):
-    make_project(tmp_path, "a.wav", "a.TextGrid")
-    loaded, asked = stub_overwrite_scenario(
-        monkeypatch, True, QMessageBox.StandardButton.No
-    )
-    add_project_document(main_window, tmp_path)
-
-    main_window.rebuild_annotation()
-
-    assert loaded == []
-    assert len(asked) == 1
-
-
-def test_rebuild_annotation_does_not_ask_when_the_annotation_is_empty(
-    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-):
-    make_project(tmp_path, "a.wav", "a.TextGrid")
-    loaded, asked = stub_overwrite_scenario(monkeypatch, False)
-    add_project_document(main_window, tmp_path)
-
-    main_window.rebuild_annotation()
-
-    assert loaded == [("a.TextGrid", False)]
-    assert asked == []
-
-
-def test_rebuild_annotation_reports_a_file_without_a_textgrid(
-    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-):
-    make_project(tmp_path, "a.wav")
-    loaded, asked = stub_overwrite_scenario(monkeypatch, True)
-    messages = capture_information(monkeypatch)
-    add_project_document(main_window, tmp_path)
-
-    main_window.rebuild_annotation()
-
-    assert loaded == [] and asked == []
-    assert messages == ["There is no TextGrid for a in the project directory."]
-
-
-def test_rebuild_annotation_does_nothing_without_a_current_document(
-    main_window: MainWindow, tmp_path: Path
-):
-    main_window.view_model.set_dir_path(str(tmp_path))
-
-    main_window.rebuild_annotation()  # does not raise
-
-
 def test_open_single_document_accepts_textgrid_with_any_case_suffix(
     main_window: MainWindow, tmp_path: Path, opened: list
 ):
@@ -2010,132 +1801,6 @@ def test_open_single_document_accepts_textgrid_with_any_case_suffix(
     main_window.open_single_document([wav, textgrid], str(tmp_path))
 
     assert opened == [([("a", wav, textgrid)], str(tmp_path))]
-
-
-@pytest.mark.parametrize("name", ["a.eaf", "a.srt", "a.EAF", "a.SRT"])
-def test_open_single_document_accepts_elan_and_subtitle_files(
-    main_window: MainWindow, tmp_path: Path, opened: list, name: str
-):
-    wav, annotation = str(tmp_path / "a.wav"), str(tmp_path / name)
-
-    main_window.open_single_document([wav, annotation], str(tmp_path))
-
-    assert opened == [([("a", wav, annotation)], str(tmp_path))]
-
-
-def test_a_sound_file_on_its_own_is_offered_the_annotation_next_to_it(
-    main_window: MainWindow,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    opened: list,
-):
-    wav, srt = str(tmp_path / "a.wav"), str(tmp_path / "a.srt")
-    (tmp_path / "a.srt").write_text("")
-    offered = []
-
-    def ask(parent: object, audio_file: str, annotation_files: list[str]) -> str:
-        offered.append((audio_file, annotation_files))
-        return annotation_files[0]
-
-    monkeypatch.setattr(main_window_module, "ask_open_with_annotation", ask)
-
-    main_window.open_single_document([wav])
-
-    assert offered == [(wav, [srt])]
-    assert opened == [([(str(tmp_path / "a"), wav, srt)], None)]
-
-
-def test_a_sound_file_is_opened_alone_when_the_annotation_offered_is_declined(
-    main_window: MainWindow,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    opened: list,
-):
-    wav = str(tmp_path / "a.wav")
-    (tmp_path / "a.eaf").write_text("")
-    monkeypatch.setattr(
-        main_window_module, "ask_open_with_annotation", lambda *args: None
-    )
-
-    main_window.open_single_document([wav])
-
-    assert opened == [([(str(tmp_path / "a"), wav, None)], None)]
-
-
-def test_no_annotation_is_offered_when_one_is_chosen_or_the_file_is_in_the_project(
-    main_window: MainWindow,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    opened: list,
-):
-    (tmp_path / "a.srt").write_text("")
-    (tmp_path / "b.srt").write_text("")
-    asked = []
-    monkeypatch.setattr(
-        main_window_module,
-        "ask_open_with_annotation",
-        lambda *args: asked.append(args),
-    )
-
-    main_window.open_single_document(
-        [str(tmp_path / "a.wav"), str(tmp_path / "a.TextGrid")]
-    )
-    main_window.open_single_document([str(tmp_path / "b.wav")], str(tmp_path))
-
-    assert asked == []
-
-
-# --------------------------- spectrogram only for the shown tab ---------------------------
-
-
-def test_only_the_current_tab_is_shown(main_window: MainWindow):
-    first = add_document(main_window, "one.wav")
-    second = add_document(main_window, "two.wav")
-    third = add_document(main_window, "three.wav")
-
-    assert [d.view_model.is_shown for d in (first, second, third)] == [
-        False,
-        False,
-        True,
-    ]
-
-
-def test_switching_tabs_changes_which_document_is_shown(main_window: MainWindow):
-    first = add_document(main_window, "one.wav")
-    second = add_document(main_window, "two.wav")
-
-    main_window.tab_widget.setCurrentIndex(0)
-
-    assert first.view_model.is_shown
-    assert not second.view_model.is_shown
-
-
-def test_closing_the_current_tab_shows_the_one_that_becomes_current(
-    main_window: MainWindow,
-):
-    first = add_document(main_window, "one.wav")
-    add_document(main_window, "two.wav")
-    assert not first.view_model.is_shown
-
-    main_window.close_current_tab()
-
-    assert main_window.tab_widget.count() == 1
-    assert first.view_model.is_shown
-
-
-def test_clip_tab_opens_hidden_behind_its_source(main_window: MainWindow):
-    source = add_document(main_window, "source.wav")
-    load_signal(source, np.arange(10000), fs=1000)
-    source.view_model.start_selection(2.0)
-    source.view_model.continue_selection(3.0)
-
-    main_window.copy_selection()
-
-    assert main_window.tab_widget.count() == 2
-    clip = main_window.tab_widget.widget(1)
-    assert isinstance(clip, DocumentView)
-    assert not clip.view_model.is_shown
-    assert source.view_model.is_shown
 
 
 # --------------------------- annotation menu ---------------------------
@@ -2406,61 +2071,6 @@ def test_add_tiers_leaves_hidden_tiers_alone_when_none_was_added_back(
     assert main_window.view_model.hidden_tiers == ["phone"]
 
 
-# --------------------------- Ctrl+L with several documents open ---------------------------
-
-
-def open_two_documents_with_annotation(
-    main_window: MainWindow, qtbot: QtBot
-) -> tuple[DocumentView, DocumentView]:
-    docs = []
-    for name in ("one.wav", "two.wav"):
-        doc = add_document(main_window, name)
-        load_signal(doc, np.zeros(2000), fs=1000)
-        doc.view_model.toggle_annotations()
-        QApplication.processEvents()
-        docs.append(doc)
-    main_window.show()
-    qtbot.waitExposed(main_window)
-    main_window.activateWindow()
-    QApplication.processEvents()
-    return docs[0], docs[1]
-
-
-def test_ctrl_l_is_not_ambiguous_with_two_documents_open(
-    main_window: MainWindow, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
-):
-    from PyQt6.QtCore import qInstallMessageHandler
-    from PyQt6.QtTest import QTest
-
-    open_two_documents_with_annotation(main_window, qtbot)
-    messages: list[str] = []
-    previous = qInstallMessageHandler(lambda mode, ctx, msg: messages.append(msg))
-    try:
-        QTest.keyClick(main_window, Qt.Key.Key_L, Qt.KeyboardModifier.ControlModifier)
-        QApplication.processEvents()
-    finally:
-        qInstallMessageHandler(previous)
-
-    assert [m for m in messages if "mbiguous" in m] == []
-
-
-def test_ctrl_l_reaches_the_annotation_of_the_document_on_screen_only(
-    main_window: MainWindow, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
-):
-    from PyQt6.QtTest import QTest
-
-    first, second = open_two_documents_with_annotation(main_window, qtbot)
-    reached: list[DocumentView] = []
-    for doc in (first, second):
-        plot = next(p for p in doc.document_plots if isinstance(p, AnnotationPlot))
-        plot.create_label_action.triggered.connect(lambda *_, d=doc: reached.append(d))
-
-    QTest.keyClick(main_window, Qt.Key.Key_L, Qt.KeyboardModifier.ControlModifier)
-    QApplication.processEvents()
-
-    assert reached == [second]  # the second tab is the one on screen
-
-
 # --------------------------- choose fonts ---------------------------
 
 
@@ -2587,22 +2197,6 @@ def test_tier_search_action_opens_dialog_for_tier(main_window: MainWindow):
     assert dialog.view_model.cursor[:2] == ("a", 1.5)
 
 
-def test_the_context_menu_can_ask_for_the_tiers_to_be_shown_and_ordered(
-    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch
-):
-    add_stemmed_document(main_window, "a")
-    asked: list = []
-    monkeypatch.setattr(
-        TierDisplayDialog,
-        "get_tiers",
-        staticmethod(lambda tiers, parent=None: asked.append(tiers)),
-    )
-
-    main_window.on_doc_state_change(ArrangeTiersAction())
-
-    assert len(asked) == 1
-
-
 def test_tier_search_reuses_dialog_and_retargets_it(main_window: MainWindow):
     main_window.on_doc_state_change(TierSearchAction("word", "a"))
     dialog = main_window.tier_search_dialog
@@ -2715,7 +2309,95 @@ def test_changed_labels_reload_only_documents_showing_those_files(
     assert reloaded == ["a"]
 
 
-# --------------------------- layout, extra information and the database window ---------------------------
+# --------------------------- opening a project: layout, progress, channels ---------------------------
+
+
+class FakeSplash:
+    def __init__(self):
+        self.closed = False
+
+    def close(self):
+        self.closed = True
+
+
+def test_the_splash_card_goes_away_once_something_is_chosen_to_open(
+    main_window: MainWindow,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    opened: list,
+):
+    make_project(tmp_path, "a.wav", "a.TextGrid")
+    splash = FakeSplash()
+    main_window.splash = splash  # type: ignore[assignment]
+    patch_directory_dialog(monkeypatch, str(tmp_path))
+    capture_information(monkeypatch)
+
+    main_window.select_path_to_open()
+
+    assert splash.closed is True and main_window.splash is None
+
+
+def test_the_splash_card_stays_when_the_open_dialog_is_cancelled(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, opened: list
+):
+    splash = FakeSplash()
+    main_window.splash = splash  # type: ignore[assignment]
+    patch_directory_dialog(monkeypatch, "")
+
+    main_window.select_path_to_open()
+
+    assert splash.closed is False and main_window.splash is splash
+
+
+def test_select_project_shows_reading_progress_while_building_the_database(
+    main_window: MainWindow,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    opened: list,
+):
+    make_project(tmp_path, "a.wav", "a.TextGrid", "b.wav", "b.TextGrid")
+    patch_directory_dialog(monkeypatch, str(tmp_path))
+    capture_information(monkeypatch)
+    main_window.select_path_to_open()
+    job = main_window.view_model.job_managers["project_import"].jobs[0]
+    results = iter(job.task)
+
+    job.on_success(next(results))  # the project's files are being looked through
+
+    dialog = main_window.progress_dialog
+    assert dialog is not None
+    assert dialog.windowTitle() == "Importing the project database"
+    assert dialog.labelText() == "Looking through the project's files…"
+    for _ in range(3):  # registered, TextGrids counted, first one about to be read
+        job.on_success(next(results))
+    assert dialog.maximum() == 2
+    assert dialog.labelText() == (
+        "Reading annotations: 0 of 2 done\nNow reading a.TextGrid"
+    )
+    for result in results:
+        job.on_success(result)
+        if main_window.progress_dialog is not None:
+            # the label keeps its height between files, so the next name has room
+            assert main_window.progress_dialog.labelText().count("\n") == 1
+    assert main_window.progress_dialog is None
+    assert len(opened) == 1
+
+
+def test_select_project_reports_nothing_when_it_has_no_textgrids(
+    main_window: MainWindow,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    opened: list,
+):
+    make_project(tmp_path, "a.wav")
+    patch_directory_dialog(monkeypatch, str(tmp_path))
+    messages = capture_information(monkeypatch)
+
+    main_window.select_path_to_open()
+    run_import_job(main_window)
+
+    assert messages == []
+    assert len(opened) == 1
 
 
 def test_new_project_asks_how_it_is_organized_before_building_the_database(
@@ -2723,7 +2405,7 @@ def test_new_project_asks_how_it_is_organized_before_building_the_database(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     opened: list,
-    accept_layout_dialog: list[ProjectLayoutDialog],
+    layout_dialogs: list[ProjectLayoutDialog],
 ):
     make_project(tmp_path, "a.wav", "a.TextGrid", "b.wav")  # b has no TextGrid
     patch_directory_dialog(monkeypatch, str(tmp_path))
@@ -2731,7 +2413,7 @@ def test_new_project_asks_how_it_is_organized_before_building_the_database(
 
     main_window.select_path_to_open()
 
-    assert len(accept_layout_dialog) == 1
+    assert len(layout_dialogs) == 1
     assert "[import]" in (tmp_path / "phonlab.toml").read_text()
     assert "project_import" in main_window.view_model.job_managers
 
@@ -2740,7 +2422,7 @@ def test_new_project_that_needs_no_decisions_is_not_asked(
     main_window: MainWindow,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-    accept_layout_dialog: list[ProjectLayoutDialog],
+    layout_dialogs: list[ProjectLayoutDialog],
 ):
     make_project(tmp_path, "a.wav", "a.TextGrid")
     patch_directory_dialog(monkeypatch, str(tmp_path))
@@ -2748,7 +2430,7 @@ def test_new_project_that_needs_no_decisions_is_not_asked(
 
     main_window.select_path_to_open()
 
-    assert accept_layout_dialog == []
+    assert layout_dialogs == []
     assert "[import]" in (tmp_path / "phonlab.toml").read_text()  # saved all the same
 
 
@@ -2776,14 +2458,14 @@ def test_project_with_a_database_is_opened_without_asking_about_its_layout(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     opened: list,
-    accept_layout_dialog: list[ProjectLayoutDialog],
+    layout_dialogs: list[ProjectLayoutDialog],
 ):
     make_project(tmp_path, "a.wav", "b.wav", database=True)
     patch_directory_dialog(monkeypatch, str(tmp_path))
 
     main_window.select_path_to_open()
 
-    assert accept_layout_dialog == []
+    assert layout_dialogs == []
     assert len(opened) == 1
 
 
@@ -2811,51 +2493,261 @@ def test_new_project_records_the_talkers_the_layout_finds(
     }
 
 
-def test_project_menu_items_about_layout_and_data_need_a_project(
-    main_window: MainWindow, tmp_path: Path
+def test_open_files_opens_channel_files_as_one_document_without_asking(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ):
-    actions = (
-        main_window.project_layout_action,
-        main_window.inspect_database_action,
+    left, right = tmp_path / "a_L.wav", tmp_path / "a_R.wav"
+    left.write_bytes(b"")
+    right.write_bytes(b"")
+    monkeypatch.setattr(
+        OpenAudioDialog,
+        "get_options",
+        staticmethod(lambda *args, **kwargs: pytest.fail("asked about the audio")),
     )
-    assert [action.isEnabled() for action in actions] == [False] * 2
+    loaded: list = []
+    monkeypatch.setattr(
+        DocumentView,
+        "load_audio",
+        lambda self, files, options: loaded.append((files, options)),
+    )
 
+    main_window.open_files(
+        [OpenableFile("a", str(left), None, (str(left), str(right)))], str(tmp_path)
+    )
+
+    [(files, options)] = loaded
+    assert files == [str(left), str(right)]
+    assert options.channel_mode == "stereo"
+    assert options.retained_channels == [0, 1]
+    assert main_window.tab_widget.tabText(0) == "a"
+
+
+def test_a_tier_match_in_a_channel_recording_opens_its_channel_files(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    make_project(tmp_path, "a_L.wav", "a_R.wav", database=True)
+    SaveProjectLayout()(
+        str(tmp_path),
+        ProjectLayout(channels=(ChannelRole("L", "_L"), ChannelRole("R", "_R"))),
+    )
     main_window.view_model.set_dir_path(str(tmp_path))
-    main_window.update_project_actions()
+    opened: list = []
+    monkeypatch.setattr(
+        main_window, "open_files", lambda files, dir_path: opened.append(files)
+    )
 
-    assert [action.isEnabled() for action in actions] == [True] * 2
+    main_window.open_project_document("a")
+
+    [[file]] = opened
+    assert file.file_stem == "a"
+    assert file.channel_files == (str(tmp_path / "a_L.wav"), str(tmp_path / "a_R.wav"))
 
 
-def test_reviewing_the_layout_updates_the_project_database(
+# --------------------------- adding to a project ---------------------------
+
+
+def choose_textgrids(monkeypatch: pytest.MonkeyPatch, paths: list[Path]) -> list[str]:
+    """Answers the dialog for TextGrids with `paths`, and the question with Yes"""
+    questions: list[str] = []
+    monkeypatch.setattr(
+        QFileDialog,
+        "getOpenFileNames",
+        staticmethod(lambda *a, **k: ([str(p) for p in paths], "")),
+    )
+
+    def question(parent: object, title: str, text: str, *a: object):  # noqa: ANN202
+        questions.append(text)
+        return QMessageBox.StandardButton.Yes
+
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(question))
+    return questions
+
+
+def test_add_new_files_asks_what_to_add_and_does_that(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch
+):
+    done: list[str] = []
+    for name in (
+        "add_new_annotations",
+        "replace_annotations",
+        "add_talkers",
+        "add_words",
+    ):
+        monkeypatch.setattr(main_window, name, lambda name=name: done.append(name))
+    answers = iter([NEW_ANNOTATIONS, REPLACEMENT_ANNOTATIONS, TALKERS, WORDS, None])
+    monkeypatch.setattr(
+        AddToProjectDialog, "get_choice", staticmethod(lambda parent: next(answers))
+    )
+
+    for _ in range(5):
+        main_window.add_new_files()
+
+    assert done == [
+        "add_new_annotations",
+        "replace_annotations",
+        "add_talkers",
+        "add_words",
+    ]  # and nothing when the dialog is cancelled
+
+
+def test_add_new_annotations_says_when_there_is_nothing_new(
     main_window: MainWindow,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-    accept_layout_dialog: list[ProjectLayoutDialog],
 ):
     make_project(tmp_path, "a.wav", "a.TextGrid", database=True)
     main_window.view_model.set_dir_path(str(tmp_path))
     messages = capture_information(monkeypatch)
-
-    main_window.edit_project_layout()
-
-    assert len(accept_layout_dialog) == 1  # asked although nothing needed deciding
+    main_window.add_new_annotations()
     run_import_job(main_window)
-    assert messages == ["The project layout has been applied."]
+    messages.clear()
+    main_window.view_model.job_managers.clear()
+
+    main_window.add_new_annotations()
+    run_import_job(main_window)
+
+    assert messages == ["There are no new annotations to add."]
 
 
-def test_cancelling_the_layout_review_changes_nothing(
+def test_replacement_annotations_overwrite_the_ones_in_the_database(
+    main_window: MainWindow,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    project_repository: SeedableAnnotationRepository,
+):
+    make_project(tmp_path, "a.wav", "a.TextGrid", "b.wav", "b.TextGrid")
+    main_window.view_model.set_dir_path(str(tmp_path))
+    messages = capture_information(monkeypatch)
+    main_window.add_new_annotations()
+    run_import_job(main_window)
+    for stem in ("a", "b"):
+        repository_id = project_repository.find_annotation_by_file_stem(stem).get_id()  # type: ignore[union-attr]
+        project_repository.clear_annotation(repository_id)
+        project_repository.create_types(repository_id, [AnnotationType("edited", [])])
+    messages.clear()
+    main_window.view_model.job_managers.clear()
+    questions = choose_textgrids(monkeypatch, [tmp_path / "a.TextGrid"])
+
+    main_window.replace_annotations()
+    run_import_job(main_window)
+
+    a = project_repository.find_annotation_by_file_stem("a")
+    b = project_repository.find_annotation_by_file_stem("b")
+    assert a is not None and [t.type for t in a.types] == ["word"]  # replaced
+    assert b is not None and [t.type for t in b.types] == ["edited"]  # not chosen
+    assert "1 annotation files" in questions[0]
+    assert messages == ["Replaced the annotations for 1 annotation files."]
+
+
+def test_replacement_says_which_chosen_textgrids_belong_to_no_recording(
     main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ):
-    make_project(tmp_path, "a.wav", database=True)
+    make_project(tmp_path, "a.wav", "a.TextGrid", "orphan.TextGrid")
     main_window.view_model.set_dir_path(str(tmp_path))
-    monkeypatch.setattr(
-        ProjectLayoutDialog, "exec", lambda self: QDialog.DialogCode.Rejected
+    messages = capture_information(monkeypatch)
+    choose_textgrids(
+        monkeypatch, [tmp_path / "a.TextGrid", tmp_path / "orphan.TextGrid"]
     )
 
-    main_window.edit_project_layout()
+    main_window.replace_annotations()
+    run_import_job(main_window)
+
+    assert (
+        messages[0].splitlines()[0]
+        == "Replaced the annotations for 1 annotation files."
+    )
+    assert "1 of the files chosen are not matched with a recording" in messages[0]
+
+
+def test_replacement_does_nothing_when_no_textgrid_is_chosen_or_it_is_not_confirmed(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    make_project(tmp_path, "a.wav", "a.TextGrid")
+    main_window.view_model.set_dir_path(str(tmp_path))
+    monkeypatch.setattr(
+        QFileDialog, "getOpenFileNames", staticmethod(lambda *a, **k: ([], ""))
+    )
+
+    main_window.replace_annotations()
 
     assert "project_import" not in main_window.view_model.job_managers
-    assert "[import]" not in (tmp_path / "phonlab.toml").read_text()
+
+    choose_textgrids(monkeypatch, [tmp_path / "a.TextGrid"])
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        staticmethod(lambda *a, **k: QMessageBox.StandardButton.No),
+    )
+
+    main_window.replace_annotations()
+
+    assert "project_import" not in main_window.view_model.job_managers
+
+
+def rebuild_a_project_that_remembers_information(
+    main_window: MainWindow,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    csv_text: str | None,
+) -> list[str]:
+    """Rebuilds a project with two talker folders that remembers a talkers CSV file,
+    which is written first unless `csv_text` is None. Returns the messages shown"""
+    make_project(tmp_path)
+    for talker in ("t1", "t2"):
+        (tmp_path / talker).mkdir()
+        (tmp_path / talker / "a.wav").write_bytes(b"")
+        write_simple_textgrid(tmp_path / talker / "a.TextGrid")
+    if csv_text is not None:
+        (tmp_path / "talkers.csv").write_text(csv_text)
+    SaveInformationSource()(
+        str(tmp_path),
+        InformationSource(
+            "talkers.csv", MetadataTarget.TALKER, "talker", {"age": "age"}
+        ),
+    )
+    main_window.view_model.set_dir_path(str(tmp_path))
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        staticmethod(lambda *args, **kwargs: QMessageBox.StandardButton.Yes),
+    )
+    messages = capture_information(monkeypatch)
+
+    main_window.rebuild_project()
+    run_import_job(main_window)
+    return messages
+
+
+def test_rebuilding_adds_the_remembered_csv_information_to_the_new_database(
+    main_window: MainWindow,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    project_repository: SeedableAnnotationRepository,
+):
+    messages = rebuild_a_project_that_remembers_information(
+        main_window, monkeypatch, tmp_path, "talker,age\nt1,31\nt2,45\n"
+    )
+
+    assert project_repository.read_metadata(MetadataTarget.TALKER) == {
+        "t1": {"age": 31},
+        "t2": {"age": 45},
+    }
+    assert messages == ["The project database has been rebuilt."]
+
+
+def test_rebuilding_reports_remembered_information_that_cannot_be_added(
+    main_window: MainWindow,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    project_repository: SeedableAnnotationRepository,
+):
+    messages = rebuild_a_project_that_remembers_information(
+        main_window, monkeypatch, tmp_path, None
+    )
+
+    assert project_repository.read_metadata(MetadataTarget.TALKER) == {}
+    assert "Could not add the information from talkers.csv" in messages[0]
+    assert messages[0].startswith("The project database has been rebuilt.\n")
 
 
 def test_adding_talkers_reports_a_file_that_cannot_be_used(
@@ -2912,105 +2804,6 @@ def test_adding_talkers_does_nothing_when_no_file_is_chosen(
     )
 
     main_window.add_talkers()  # would raise if it went on
-
-
-def test_inspecting_the_database_opens_a_window_that_closes_with_the_project(
-    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-):
-    main_window.view_model.set_dir_path(str(tmp_path))
-    database = SQLiteDatabase()  # tables are only read from a real project database
-    database.connect(str(tmp_path))
-    view_model = make_database_view_model(
-        str(tmp_path), DataAnnotationRepository(AnnotationDataSource(database))
-    )
-    monkeypatch.setattr(
-        main_window.view_model_factory, "create", lambda *args, **kwargs: view_model
-    )
-
-    main_window.inspect_database()
-
-    dialog = main_window.database_dialog
-    assert dialog is not None
-    assert dialog.table_combo.currentText() == "recording"
-
-    main_window.close_project()
-
-    assert main_window.database_dialog is None
-    database.engine.dispose()
-
-
-def test_the_project_can_be_closed_after_the_database_window_was_closed(
-    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-):
-    main_window.view_model.set_dir_path(str(tmp_path))
-    database = SQLiteDatabase()
-    database.connect(str(tmp_path))
-    view_model = make_database_view_model(
-        str(tmp_path), DataAnnotationRepository(AnnotationDataSource(database))
-    )
-    monkeypatch.setattr(
-        main_window.view_model_factory, "create", lambda *args, **kwargs: view_model
-    )
-    main_window.inspect_database()
-    dialog = main_window.database_dialog
-    assert dialog is not None
-
-    dialog.close()  # the window deletes itself
-    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-
-    assert main_window.database_dialog is None
-    main_window.close_project()  # used to raise: the window was already deleted
-    database.engine.dispose()
-
-
-def test_open_files_opens_channel_files_as_one_document_without_asking(
-    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-):
-    left, right = tmp_path / "a_L.wav", tmp_path / "a_R.wav"
-    left.write_bytes(b"")
-    right.write_bytes(b"")
-    monkeypatch.setattr(
-        OpenAudioDialog,
-        "get_options",
-        staticmethod(lambda *args, **kwargs: pytest.fail("asked about the audio")),
-    )
-    loaded: list = []
-    monkeypatch.setattr(
-        DocumentView,
-        "load_audio",
-        lambda self, files, options: loaded.append((files, options)),
-    )
-
-    main_window.open_files(
-        [OpenableFile("a", str(left), None, (str(left), str(right)))], str(tmp_path)
-    )
-
-    [(files, options)] = loaded
-    assert files == [str(left), str(right)]
-    assert options.channel_mode == "stereo"
-    assert options.retained_channels == [0, 1]
-    assert main_window.tab_widget.tabText(0) == "a"
-
-
-def test_a_tier_match_in_a_channel_recording_opens_its_channel_files(
-    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-):
-    make_project(tmp_path, "a_L.wav", "a_R.wav", database=True)
-    SaveProjectLayout()(
-        str(tmp_path),
-        ProjectLayout(channels=(ChannelRole("L", "_L"), ChannelRole("R", "_R"))),
-    )
-    main_window.view_model.set_dir_path(str(tmp_path))
-    opened: list = []
-    monkeypatch.setattr(
-        main_window, "open_files", lambda files, dir_path: opened.append(files)
-    )
-
-    main_window.open_project_document("a")
-
-    [[file]] = opened
-    assert file.file_stem == "a"
-    assert file.channel_files == (str(tmp_path / "a_L.wav"), str(tmp_path / "a_R.wav"))
 
 
 def test_adding_talkers_reads_a_table_without_asking_what_its_rows_are_about(
@@ -3097,3 +2890,355 @@ def test_adding_words_to_a_project_without_tiers_says_so(
     main_window.add_words()
 
     assert "The project database has no annotation." in errors[0]
+
+
+# --------------------------- the database window ---------------------------
+
+
+def test_inspecting_the_database_opens_a_window_that_closes_with_the_project(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    main_window.view_model.set_dir_path(str(tmp_path))
+    database = SQLiteDatabase()  # tables are only read from a real project database
+    database.connect(str(tmp_path))
+    view_model = make_database_view_model(
+        str(tmp_path), DataAnnotationRepository(AnnotationDataSource(database))
+    )
+    monkeypatch.setattr(
+        main_window.view_model_factory, "create", lambda *args, **kwargs: view_model
+    )
+
+    main_window.inspect_database()
+
+    dialog = main_window.database_dialog
+    assert dialog is not None
+    assert dialog.table_combo.currentText() == "recording"
+
+    main_window.close_project()
+
+    assert main_window.database_dialog is None
+    database.engine.dispose()
+
+
+def test_the_project_can_be_closed_after_the_database_window_was_closed(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    main_window.view_model.set_dir_path(str(tmp_path))
+    database = SQLiteDatabase()
+    database.connect(str(tmp_path))
+    view_model = make_database_view_model(
+        str(tmp_path), DataAnnotationRepository(AnnotationDataSource(database))
+    )
+    monkeypatch.setattr(
+        main_window.view_model_factory, "create", lambda *args, **kwargs: view_model
+    )
+    main_window.inspect_database()
+    dialog = main_window.database_dialog
+    assert dialog is not None
+
+    dialog.close()  # the window deletes itself
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+    assert main_window.database_dialog is None
+    main_window.close_project()  # used to raise: the window was already deleted
+    database.engine.dispose()
+
+
+def test_the_context_menu_can_ask_for_the_tiers_to_be_shown_and_ordered(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch
+):
+    add_stemmed_document(main_window, "a")
+    asked: list = []
+    monkeypatch.setattr(
+        TierDisplayDialog,
+        "get_tiers",
+        staticmethod(lambda tiers, parent=None: asked.append(tiers)),
+    )
+
+    main_window.on_doc_state_change(ArrangeTiersAction())
+
+    assert len(asked) == 1
+
+
+# --------------------------- annotation formats ---------------------------
+
+
+def test_rebuild_annotation_action_needs_a_project_file_in_the_current_tab(
+    main_window: MainWindow, tmp_path: Path
+):
+    assert not main_window.rebuild_annotation_action.isEnabled()
+
+    add_document(main_window)  # a tab that is not a project file
+    assert not main_window.rebuild_annotation_action.isEnabled()
+
+    add_project_document(main_window, tmp_path)
+    assert main_window.rebuild_annotation_action.isEnabled()
+
+    main_window.tab_widget.setCurrentIndex(0)
+    assert not main_window.rebuild_annotation_action.isEnabled()
+
+
+def test_rebuild_annotation_replaces_the_annotation_with_the_textgrid_when_user_says_yes(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    make_project(tmp_path, "a.wav", "a.TextGrid", "b.wav", "b.TextGrid")
+    loaded, asked = stub_overwrite_scenario(
+        monkeypatch, True, QMessageBox.StandardButton.Yes
+    )
+    add_project_document(main_window, tmp_path, "b")
+
+    main_window.rebuild_annotation()
+
+    assert loaded == [("b.TextGrid", True)]
+    assert asked == ["Overwrite the existing database with annotation from b.TextGrid?"]
+
+
+def test_rebuild_annotation_does_nothing_when_user_says_no(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    make_project(tmp_path, "a.wav", "a.TextGrid")
+    loaded, asked = stub_overwrite_scenario(
+        monkeypatch, True, QMessageBox.StandardButton.No
+    )
+    add_project_document(main_window, tmp_path)
+
+    main_window.rebuild_annotation()
+
+    assert loaded == []
+    assert len(asked) == 1
+
+
+def test_rebuild_annotation_does_not_ask_when_the_annotation_is_empty(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    make_project(tmp_path, "a.wav", "a.TextGrid")
+    loaded, asked = stub_overwrite_scenario(monkeypatch, False)
+    add_project_document(main_window, tmp_path)
+
+    main_window.rebuild_annotation()
+
+    assert loaded == [("a.TextGrid", False)]
+    assert asked == []
+
+
+def test_rebuild_annotation_reports_a_file_without_a_textgrid(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    make_project(tmp_path, "a.wav")
+    loaded, asked = stub_overwrite_scenario(monkeypatch, True)
+    messages = capture_information(monkeypatch)
+    add_project_document(main_window, tmp_path)
+
+    main_window.rebuild_annotation()
+
+    assert loaded == [] and asked == []
+    assert messages == ["There is no TextGrid for a in the project directory."]
+
+
+def test_rebuild_annotation_does_nothing_without_a_current_document(
+    main_window: MainWindow, tmp_path: Path
+):
+    main_window.view_model.set_dir_path(str(tmp_path))
+
+    main_window.rebuild_annotation()  # does not raise
+
+
+@pytest.mark.parametrize("name", ["a.eaf", "a.srt", "a.EAF", "a.SRT"])
+def test_open_single_document_accepts_elan_and_subtitle_files(
+    main_window: MainWindow, tmp_path: Path, opened: list, name: str
+):
+    wav, annotation = str(tmp_path / "a.wav"), str(tmp_path / name)
+
+    main_window.open_single_document([wav, annotation], str(tmp_path))
+
+    assert opened == [([("a", wav, annotation)], str(tmp_path))]
+
+
+def test_a_sound_file_on_its_own_is_offered_the_annotation_next_to_it(
+    main_window: MainWindow,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    opened: list,
+):
+    wav, srt = str(tmp_path / "a.wav"), str(tmp_path / "a.srt")
+    (tmp_path / "a.srt").write_text("")
+    offered = []
+
+    def ask(parent: object, audio_file: str, annotation_files: list[str]) -> str:
+        offered.append((audio_file, annotation_files))
+        return annotation_files[0]
+
+    monkeypatch.setattr(main_window_module, "ask_open_with_annotation", ask)
+
+    main_window.open_single_document([wav])
+
+    assert offered == [(wav, [srt])]
+    assert opened == [([(str(tmp_path / "a"), wav, srt)], None)]
+
+
+def test_a_sound_file_is_opened_alone_when_the_annotation_offered_is_declined(
+    main_window: MainWindow,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    opened: list,
+):
+    wav = str(tmp_path / "a.wav")
+    (tmp_path / "a.eaf").write_text("")
+    monkeypatch.setattr(
+        main_window_module, "ask_open_with_annotation", lambda *args: None
+    )
+
+    main_window.open_single_document([wav])
+
+    assert opened == [([(str(tmp_path / "a"), wav, None)], None)]
+
+
+def test_no_annotation_is_offered_when_one_is_chosen_or_the_file_is_in_the_project(
+    main_window: MainWindow,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    opened: list,
+):
+    (tmp_path / "a.srt").write_text("")
+    (tmp_path / "b.srt").write_text("")
+    asked = []
+    monkeypatch.setattr(
+        main_window_module,
+        "ask_open_with_annotation",
+        lambda *args: asked.append(args),
+    )
+
+    main_window.open_single_document(
+        [str(tmp_path / "a.wav"), str(tmp_path / "a.TextGrid")]
+    )
+    main_window.open_single_document([str(tmp_path / "b.wav")], str(tmp_path))
+
+    assert asked == []
+
+
+def test_save_window_layout_is_in_the_project_menu_not_the_file_menu(
+    main_window: MainWindow,
+):
+    def menu_named(name: str) -> QMenu:
+        return next(
+            action.menu()
+            for action in main_window.menuBar().actions()
+            if action.text().replace("&", "") == name
+        )
+
+    assert main_window.save_layout_action not in menu_named("File").actions()
+
+
+# --------------------------- spectral slice window ---------------------------
+
+
+def test_spectral_slice_window_is_not_created_until_asked(main_window: MainWindow):
+    assert main_window.spectral_slice_window is None
+
+
+def test_spectral_slice_action_opens_a_floating_window(
+    main_window: MainWindow,
+):
+    doc = add_document(main_window)
+
+    main_window.on_doc_state_change(SpectralSliceAction())
+
+    window = main_window.spectral_slice_window
+    assert isinstance(window, SpectralSliceWindow)
+    assert not window.isHidden()
+    assert window.isWindow()  # not docked in the main window
+    assert window.parentWidget() is main_window
+    assert window.view_model._document is doc.view_model
+
+
+def test_spectral_slice_window_opens_beside_the_main_window(main_window: MainWindow):
+    add_document(main_window)
+    main_window.move(10, 20)
+    main_window.resize(300, 300)
+
+    main_window.open_spectral_slice()
+
+    window = main_window.spectral_slice_window
+    assert window.frameGeometry().left() > main_window.frameGeometry().left()
+
+
+def test_spectral_slice_action_from_a_document_menu_opens_the_window(
+    main_window: MainWindow,
+):
+    doc = add_document(main_window)
+    doc.view_model.subscribe(main_window.on_doc_state_change)
+
+    doc.view_model.spectrogram_view_model.open_spectral_slice()
+
+    assert main_window.spectral_slice_window is not None
+
+
+def test_spectral_slice_action_without_a_document_does_nothing(
+    main_window: MainWindow,
+):
+    main_window.on_doc_state_change(SpectralSliceAction())
+
+    assert main_window.spectral_slice_window is None
+
+
+def test_only_one_spectral_slice_window_is_ever_open(main_window: MainWindow):
+    add_document(main_window)
+
+    main_window.open_spectral_slice()
+    first = main_window.spectral_slice_window
+    main_window.open_spectral_slice()
+
+    assert main_window.spectral_slice_window is first
+    assert len(main_window.findChildren(SpectralSliceWindow)) == 1
+
+
+def test_reopening_after_close_shows_the_same_window_again(main_window: MainWindow):
+    doc = add_document(main_window)
+    main_window.open_spectral_slice()
+    window = main_window.spectral_slice_window
+    window.close()
+    assert window.isHidden()
+
+    main_window.open_spectral_slice()
+
+    assert main_window.spectral_slice_window is window
+    assert not window.isHidden()
+    assert window.view_model._document is doc.view_model
+
+
+def test_spectral_slice_window_follows_the_current_tab(main_window: MainWindow):
+    first = add_document(main_window, "a.wav")
+    main_window.open_spectral_slice()
+    window = main_window.spectral_slice_window
+    second = add_document(main_window, "b.wav")
+
+    assert window.view_model._document is second.view_model
+
+    main_window.tab_widget.setCurrentIndex(0)
+
+    assert window.view_model._document is first.view_model
+
+
+def test_closing_the_last_tab_detaches_the_spectral_slice_window(
+    main_window: MainWindow,
+):
+    add_document(main_window)
+    main_window.open_spectral_slice()
+    window = main_window.spectral_slice_window
+
+    main_window.close_current_tab()
+
+    assert window.view_model._document is None
+
+
+def test_closed_spectral_slice_window_does_not_follow_tab_changes(
+    main_window: MainWindow,
+):
+    add_document(main_window, "a.wav")
+    main_window.open_spectral_slice()
+    window = main_window.spectral_slice_window
+    window.close()
+
+    add_document(main_window, "b.wav")
+
+    assert window.view_model._document is None

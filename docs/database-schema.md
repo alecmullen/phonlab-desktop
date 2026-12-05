@@ -1,6 +1,6 @@
 # The project database (`phonlab.db`)
 
-A phonlab project keeps what it knows about its recordings in one SQLite file,
+A phonlab project keeps what it knows about its recordings in one database file,
 `phonlab.db`, in the project folder. The desktop app makes it, corrects it, and adds
 information to it; analysis scripts read it. This page says what is in it and how to
 find your way around, without assuming which optional information a project has.
@@ -13,35 +13,39 @@ A table or column is one of:
 
 - **Core**: always there, and what scripts can rely on. Changing or removing one is a
   change of schema version.
-- **Optional**: made by the app, but only when a project has a value for it, so a
-  project without video has no `video_file` column. A script asks whether it is there
-  before using it.
+- **Optional** (tables only): made by the app when a project first has something to
+  put in them, so a project with no word table has no `word` table. A script asks
+  whether it is there before using it.
 - **Open**: added by the researcher (age and sex of talkers, frequency and part of
   speech of words, any column of a CSV file added to recordings). The schema promises
   nothing about them except what they are called and what type they were given.
 
-Nothing is created empty. There are no placeholder columns for information a project
-does not have.
+The tables and their core columns are defined in one place, the SQLAlchemy entities of
+the app's data layer (`src/data/*/entity/`); this page describes them.
 
 ## Finding out what a project has
 
 ```python
-import sqlite3
+from sqlalchemy import create_engine, inspect
 
-con = sqlite3.connect("file:phonlab.db?mode=ro", uri=True)   # read only
+# read only: the app may be open on the same file
+engine = create_engine("sqlite:///file:phonlab.db?mode=ro&uri=true")
+con = engine.connect()
 
-tables = [r[0] for r in con.execute(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")]
+tables = inspect(engine).get_table_names()
+
 
 def columns(table):
     """{name: declared type} of a table"""
-    return {r[1]: r[2] for r in con.execute(f'PRAGMA table_info("{table}")')}
+    return {c["name"]: str(c["type"]) for c in inspect(engine).get_columns(table)}
 
-"word" in tables                      # has a word table been added?
-"pos" in columns("word")              # does it have part of speech?
+
+"word" in tables  # has a word table been added?
+"pos" in columns("word")  # does it have part of speech?
 ```
 
-Open a database you only read with `mode=ro`: the app may be open on the same file.
+The queries below pass `con` to `pandas.read_sql`. Open a database you only read with `mode=ro`: the app may be open on the same file.
+`bootstrap.project_scripting` (below) does all of this for you.
 
 ## Tables
 
@@ -57,9 +61,9 @@ One row per recording.
 | `annotation_file` | VARCHAR | the file the annotation was read from, if it came from one |
 | `data_files` | JSON | `{kind: path}` of files that go with the recording (formant tracks...) |
 | `fields` | JSON | `{name: value}` of variables taken from folder and file names (`{"dialect": "north"}`) |
-| `video_file` | TEXT | **optional**: a video of the recording, as a path in the project, or the name an ELAN file gives it |
-| `media_offset` | REAL | **optional**: seconds, as an ELAN file gives for its sound; annotation times are not shifted by it |
-| `target_talker` | TEXT | **optional**: the talker the folders and file names say, kept when the annotation file names talkers of its own |
+| `video_file` | TEXT | a video of the recording, as a path in the project, or the name an ELAN file gives it |
+| `media_offset` | REAL | seconds, as an ELAN file gives for its sound; annotation times are not shifted by it |
+| `target_talker` | TEXT | the talker the folders and file names say, kept when the annotation file names talkers of its own |
 | *others* | | **open**: columns added from a CSV file of recording information |
 
 `fields` is JSON, so a value is read with `json_extract(fields, '$.dialect')`.
@@ -95,7 +99,7 @@ one recording and tier `word` of another are two rows.
 | `id` | INTEGER | |
 | `annotation_id` | INTEGER | → `recording.id` (the name is older than the table) |
 | `name` | VARCHAR | the tier's name |
-| `talker_id` | INTEGER | **optional**: → `talker.id`; who produced the tier, when its source says (ELAN participant, subtitle talker) or the project works it out (CHAT speaker). The column exists only if some tier has a talker |
+| `talker_id` | INTEGER | → `talker.id`, empty when no source says; who produced the tier, when its source says (ELAN participant, subtitle talker) or the project works it out (CHAT speaker). |
 
 ### `annotation_node` (core)
 
@@ -180,17 +184,21 @@ A temporary view lives only in your connection, so it works on a read-only file.
 
 ```python
 import pandas as pd
+
 labels = pd.read_sql("SELECT * FROM label_table WHERE tier = 'word'", con)
 ```
 
 ### Who is in each recording
 
 ```python
-pd.read_sql("""
+pd.read_sql(
+    """
 SELECT r.file_stem, k.name AS talker, r.target_talker
 FROM recording AS r
 JOIN recording_talker AS rt ON rt.recording_id = r.id
-JOIN talker AS k ON k.id = rt.talker_id""", con)
+JOIN talker AS k ON k.id = rt.talker_id""",
+    con,
+)
 ```
 
 Add `k.age` (or any open column) only after checking `columns("talker")` has it.
@@ -217,12 +225,15 @@ Only for a project whose word table has `pos`:
 if "pos" not in columns("word"):
     raise SystemExit("this project's word table has no part of speech")
 
-words = pd.read_sql("""
+words = pd.read_sql(
+    """
 SELECT w.recording, w.t1, w.t2, w.label AS word,
        (SELECT COUNT(*) FROM label_table AS p
          WHERE p.recording = w.recording AND p.tier = 'phone'
            AND p.t1 >= w.t1 AND p.t2 <= w.t2) AS n_phones
-FROM label_table AS w WHERE w.tier = 'word'""", con)
+FROM label_table AS w WHERE w.tier = 'word'""",
+    con,
+)
 words = words.merge(pd.read_sql("SELECT word, pos FROM word", con), on="word")
 words["duration"] = words.t2 - words.t1
 words.groupby(["n_phones", "pos"]).duration.agg(["mean", "count"])
@@ -231,28 +242,27 @@ words.groupby(["n_phones", "pos"]).duration.agg(["mean", "count"])
 ### Added columns whose names you do not know
 
 ```python
-columns("talker")                                    # everything, core and added
-set(columns("talker")) - {"id", "name"}              # what the researcher added
+columns("talker")  # everything, core and added
+set(columns("talker")) - {"id", "name"}  # what the researcher added
 ```
 
 ## The schema version
 
-`PRAGMA user_version` holds the version of the schema, an integer that goes up when a
-change would break a script that knew the older schema (a column renamed or removed, a
-table split). Adding an optional or open column does not change it. The app marks a
-database with the current version when it makes or opens one, and the library does the
-same.
+The table `schema_info` holds the version of the schema in its one row, an integer that
+goes up when a change would break a script that knew the older schema (a column renamed
+or removed, a table split). Adding an open column does not change it. The app marks a
+database with the current version when it makes or opens one.
 
-A file with version 0 and the project tables was made before versions were kept and is
-read as version 1. `Project.schema_version` says which a project has. A database whose
-version is newer than the one this phonlab knows is refused (`ProjectError`) for reading
-and for writing: what it has may not be what the code expects.
+A database with no version was made before versions were kept and is read as version 1;
+the app brings such a database up to date when it opens it (the table of recordings was
+called `annotation` then). `Project.schema_version` says which a project has. A database
+whose version is newer than the one this phonlab knows is refused (`ProjectError`) for
+reading: what it has may not be what the code expects.
 
 ## What is not promised yet
 
-- **Changes to the schema.** The file carries a version number, kept with SQLite's
-  `PRAGMA user_version` (now 1; see below). Nothing yet changes a database from an
-  older version to a newer one, because there has been no change to make.
+- **Changes to the schema.** The file carries a version number in `schema_info` (now
+  1; see above).
 - **Types.** Added columns are `TEXT`, `INTEGER` or `REAL`. A column of numbers read
   from a CSV file that had a stray word in it is `TEXT`; check the type before averaging.
 - **Writing.** The app and the functions in "Making and updating a database" below write
@@ -264,19 +274,19 @@ and for writing: what it has may not be what the code expects.
 
 ## Making and updating a database from files
 
-The same package reads the files of a project folder (the readers and the layout of the
-project: folders, file names, channels) and writes the database the app writes. A
-database made this way and one made by the app from the same folder are identical, which
-a test checks table by table.
+`bootstrap.project_scripting` also makes and updates the database from the files of a
+project folder. It runs the use cases the app runs (`src/core/project`), which read the
+files and work out the layout (folders, file names, channels) with `src/core/read_tiers`
+and `src/core/project_layout`, so a database made this way is the one the app makes.
 
 ```python
-from phonlab_project import describe_project, import_project
+from bootstrap.project_scripting import describe_project, import_project
 
-plan = describe_project("my_corpus")      # reads the folder, writes nothing
-print(plan)                               # layout, counts, and what needs a look
-plan.problems                             # [] when the project reads cleanly
+plan = describe_project("my_corpus")  # reads the folder, writes nothing
+print(plan)  # layout, counts, and what needs a look
+plan.problems  # [] when the project reads cleanly
 
-result = import_project("my_corpus")      # makes phonlab.db (and phonlab.toml)
+result = import_project("my_corpus")  # makes phonlab.db (and phonlab.toml)
 ```
 
 `describe_project` and `import_project` take the folder and, optionally, a `ProjectLayout`.
@@ -316,10 +326,10 @@ which annotations were `read`, which were `kept` as they were, and which files `
 **Talkers and words.** A table (a DataFrame or a CSV file) with a row per talker or word:
 
 ```python
-from phonlab_project import import_talkers, import_words
+from bootstrap.project_scripting import import_talkers, import_words
 
-import_talkers("my_corpus", "talkers.csv")             # first column names the talker
-import_words("my_corpus", words_df, tier="word")       # first column has the words
+import_talkers("my_corpus", "talkers.csv")  # first column names the talker
+import_words("my_corpus", words_df, tier="word")  # first column has the words
 ```
 
 The other columns become columns of the talker table (updated if they are there already)
@@ -341,51 +351,50 @@ CHAT `.cha`, Buckeye `.words`, TIMIT `.wrd`) into the same table `Project.labels
 script that needs the labels of one file (a figure for a paper, say):
 
 ```python
-from phonlab_project import read_annotation
+from core.read_tiers.read_annotation import read_annotation
 
-labels = read_annotation("S24-003.srt")                 # tier, talker, t1, t2, label
+labels = read_annotation("S24-003.srt")  # tier, talker, t1, t2, label
 words = read_annotation("s1.TextGrid", tier="word")
 ```
 
 `read_tiers` gives the same tiers as a list of dicts, as `phonlab.read_textgrid_with` does.
 
-## The public names
+## Where the code is
 
-Everything `phonlab_project` offers is in `phonlab_project.__all__`, and each name has a
-docstring in the style of phonlab's own: reading a database (`open_project`, `Project`,
-`Column`), reading a file (`read_annotation`, `read_tiers`), making and updating a
-database (`describe_project`, `import_project`, `add_recordings`, `update_annotations`,
-`import_talkers`, `import_words`, and `ProjectPlan`, `ImportResult`, `TableImportResult`,
-`Recording`), the layout and the corpus description in `phonlab.toml` (`ProjectLayout` and
-the classes it is made of, `load_layout`, `save_layout`, `load_corpus`, `save_corpus`,
-`read_corpus_description`) and the errors (`ProjectError`, `ImportNeedsReview`).
-The rest of the package (the readers of each format, the inference of a layout, the
-writing of tables) is not part of what is offered and may change.
+What a script uses is in `bootstrap.project_scripting`: reading a database
+(`open_project`, `Project`) and making and updating one (`describe_project`,
+`import_project`, `add_recordings`, `update_annotations`, `import_talkers`,
+`import_words`). Each is a use case of `src/core` given the data layer's databases, and
+is documented where it is defined. The readers of annotation files are in
+`src/core/read_tiers`, the layout and the corpus description in `phonlab.toml` in
+`src/core/project_layout` and `src/core/project`. `data` and these parts of `core` import
+nothing of the desktop app (`test/test_portable_layers.py`), as they are meant to move into
+the phonlab library.
 
-## The Python interface (`phonlab_project`)
+## The Python interface (`bootstrap.project_scripting`)
 
-`src/phonlab_project` does what the sections above do by hand. It is a prototype of what
-could go into phonlab: it uses only `sqlite3`, numpy and pandas, nothing of the desktop
-app (a test checks this), and it opens the file read only.
+`open_project` does what the sections above do by hand. It is the `OpenProject` use case
+of `src/core/read_project`, given the data layer's databases, which define the tables.
+It opens the file read only.
 
 ```python
-from phonlab_project import open_project
+from bootstrap.project_scripting import open_project
 
-with open_project("my_corpus") as project:       # the folder, or the phonlab.db in it
-    project.tables()                              # ['annotation_label', ..., 'word']
-    project.columns("talker")                     # DataFrame: name, type, kind
-    project.has_column("word", "pos")             # True
+with open_project("my_corpus") as project:  # the folder, or the phonlab.db in it
+    project.tables()  # ['annotation_label', ..., 'word']
+    project.columns("talker")  # DataFrame: name, type, kind
+    project.has_column("word", "pos")  # True
 
-    project.recordings()                          # every column, 'fields' made columns
-    project.talkers()                             # every column, added ones too
-    project.recording_talkers()                   # recording, talker
-    project.tiers()                               # recording, tier, talker, n_labels
+    project.recordings()  # every column, 'fields' made columns
+    project.talkers()  # every column, added ones too
+    project.recording_talkers()  # recording, talker
+    project.tiers()  # recording, tier, talker, n_labels
 
-    project.labels(tier="word")                   # recording, tier, talker, t1, t2, label
+    project.labels(tier="word")  # recording, tier, talker, t1, t2, label
     project.labels(tier=["word", "phone"], talker="Ann", recording="aa1/aa1_01")
 
-    project.count_within("word", "phone")         # labels of 'word' + n_phone
-    words = project.words(count="phone")          # + the word table's columns (pos, freq...)
+    project.count_within("word", "phone")  # labels of 'word' + n_phone
+    words = project.words(count="phone")  # + the word table's columns (pos, freq...)
 ```
 
 The question about part of speech then is:
@@ -403,9 +412,6 @@ What it does when the project lacks something:
 - A project with no word table, or asking for a talker when no tier has one, raises
   `ProjectError` with what to do, instead of returning nothing.
 - The `talker` column of `labels()` and `tiers()` is always there, and empty when the
-  source files did not say who made a tier. Check `has_column("annotation_type",
-  "talker_id")` to know which.
+  source files did not say who made a tier.
 
-Not done yet: `Python 3.10` is not checked (phonlab supports it; the prototype avoids
-`typing.Self` but has not been run there), and a project of tens of thousands of words
-has not been timed.
+Not done yet: a project of tens of thousands of words has not been timed.

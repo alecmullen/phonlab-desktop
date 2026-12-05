@@ -2,9 +2,9 @@ from typing import Any
 
 from core.annotation.repository.annotation_repository import AnnotationRepository
 from core.base.use_case_sync import UseCaseSync
-from phonlab_project.columns import column_name, convert, infer_sql_type
-from phonlab_project.metadata import MetadataColumn, MetadataTarget
-from phonlab_project.readers.metadata_table import (
+from core.import_metadata.columns import column_name, convert, infer_sql_type
+from core.import_metadata.entity.metadata import MetadataColumn, MetadataTarget
+from core.import_metadata.entity.metadata_table import (
     MetadataColumnPlan,
     MetadataImportResult,
     MetadataMatch,

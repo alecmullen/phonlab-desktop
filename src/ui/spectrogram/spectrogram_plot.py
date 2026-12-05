@@ -44,9 +44,7 @@ class SpectrogramPlot(DocumentPlot):
         lut = pg.colormap.get("CET-L1").getLookupTable(nPts=256)[::-1]
         self.spec_img.setLookupTable(lut)
 
-        # Where the rows of the spectrogram are on the vertical axis. It is in Hz,
-        # unless the rows are evenly spaced in mels: then it is in mels, with the
-        # frequencies written on it in Hz
+        # Where the rows of the spectrogram are on the vertical axis, in Hz or mels
         self.row_positions = np.zeros(0)
         self.is_mel = False
         self.formant_track = FormantTrackState()
@@ -79,6 +77,14 @@ class SpectrogramPlot(DocumentPlot):
 
         self.getViewBox().menu.addAction(open_settings_action)
 
+        self.spectral_slice_action = ContextMenuHintAction(
+            self.tr("Spectral slice window"), parent=self
+        )
+        self.spectral_slice_action.triggered.connect(
+            self.view_model.open_spectral_slice
+        )
+        self.getViewBox().menu.addAction(self.spectral_slice_action)
+
         self.track_formants_action = ContextMenuHintAction(
             self.tr("Track formants..."), parent=self
         )
@@ -102,6 +108,10 @@ class SpectrogramPlot(DocumentPlot):
     def to_axis(self, hz: np.ndarray) -> np.ndarray:
         """Where frequencies (Hz) are on the vertical axis"""
         return phon.Hz_to_mel(hz) if self.is_mel else hz
+
+    def to_hz(self, y: float) -> float:
+        """The frequency (Hz) at `y` on the vertical axis"""
+        return float(phon.mel_to_Hz(y)) if self.is_mel else y
 
     def plot_formants(self, track: FormantTrackState):
         """Draw F1-F4 as red dots; frames without a measurement are skipped."""

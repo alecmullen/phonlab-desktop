@@ -5,6 +5,7 @@ from core.annotation.repository.in_mem_annotation_repository import (
 )
 from core.import_metadata.apply_information_sources import ApplyInformationSources
 from core.import_metadata.entity.information_source import InformationSource
+from core.import_metadata.entity.metadata import MetadataTarget
 from core.import_metadata.import_metadata import ImportMetadata
 from core.import_metadata.information_sources_file import (
     LoadInformationSources,
@@ -17,13 +18,12 @@ from core.import_metadata.read_metadata_csv import ReadMetadataCsv
 from core.import_words.entity.word_table import WordSource
 from core.import_words.import_words import ImportWords
 from core.import_words.word_source_file import LoadWordSource, SaveWordSource
+from core.project.entity.recording import Recording
+from core.project_layout.entity.project_layout import FolderLevel, ProjectLayout
 from core.project_layout.project_layout_file import (
     LoadProjectLayout,
     SaveProjectLayout,
 )
-from phonlab_project.layout.project_layout import FolderLevel, ProjectLayout
-from phonlab_project.metadata import MetadataTarget
-from phonlab_project.recording import Recording
 
 TALKERS = InformationSource(
     "talkers.csv", MetadataTarget.TALKER, "talker", {"age": "age", "sex": "Sex"}

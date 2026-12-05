@@ -8,7 +8,7 @@ from core.project.scan_project_files import (
     matching_annotation_files,
     scan_project_files,
 )
-from phonlab_project.layout.project_file import ProjectFile
+from core.project_layout.entity.project_file import ProjectFile
 
 
 @pytest.mark.parametrize("name", ["a.wav", "a.WAV", "a.Wav", "dir/a.wav"])

@@ -9,7 +9,9 @@ from core.annotation.entity.annotation import (
 )
 from core.annotation.entity.tier_label import TierLabel
 from core.annotation.repository.annotation_repository import AnnotationRepository
+from core.import_metadata.entity.metadata import MetadataColumn, MetadataTarget
 from core.inspect_database.entity.table_data import TableData
+from core.project.entity.recording import Recording, RecordingUpsertResult
 from data.annotation.datasource.annotation_datasource import AnnotationDataSource
 from data.annotation.entity.annotation import AnnotationEntity
 from data.annotation.entity.annotation_node import AnnotationNodeEntity
@@ -21,8 +23,6 @@ from data.annotation.mapping.annotation_mapping import (
     row_to_tier_label,
     type_to_entity,
 )
-from phonlab_project.metadata import MetadataColumn, MetadataTarget
-from phonlab_project.recording import Recording, RecordingUpsertResult
 
 
 class DataAnnotationRepository(AnnotationRepository):
@@ -69,7 +69,7 @@ class DataAnnotationRepository(AnnotationRepository):
             ],
         )
 
-    def list_tier_names(self) -> list[str]:
+    def list_type_names(self) -> list[str]:
         return self.local_datasource.list_tier_names()
 
     def find_annotation_by_file_stem(self, file_stem: str) -> Annotation | None:
@@ -94,8 +94,6 @@ class DataAnnotationRepository(AnnotationRepository):
     def create_nodes(
         self, annotation_id: int, nodes: list[float], same_threshold: float = 0.0
     ) -> dict[int, float]:
-        # A time that is within the threshold of a node the annotation already has
-        # is that node. The nodes are read once, not looked up for every time.
         existing = self.local_datasource.list_nodes(annotation_id)
         existing_times = [node.time for node in existing]
 
@@ -159,11 +157,8 @@ class DataAnnotationRepository(AnnotationRepository):
 
     def list_recordings(self) -> list[Recording]:
         channels = self.local_datasource.list_channels()
-        optional = self.local_datasource.read_recording_optional_columns()
         return [
-            entity_to_recording(
-                entity, channels.get(entity.id, []), optional.get(entity.file_stem)
-            )
+            entity_to_recording(entity, channels.get(entity.id, []))
             for entity in self.local_datasource.list_recordings()
         ]
 

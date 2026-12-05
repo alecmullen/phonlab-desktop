@@ -1,6 +1,25 @@
 from dataclasses import replace
 from pathlib import Path
 
+from core.project.constants import (
+    ANNOTATION_FORMATS,
+    DATA_FILE_MIN_COVERAGE,
+    TALKER_FIELD_NAMES,
+)
+from core.project_layout.entity.import_report import (
+    DataFileCandidate,
+    FolderSources,
+    LayoutSuggestion,
+    ResolvedProject,
+)
+from core.project_layout.entity.project_layout import (
+    ChannelRole,
+    DataFileKind,
+    DataFileRole,
+    FolderLevel,
+    ProjectLayout,
+)
+from core.project_layout.entity.project_scan import ProjectScan
 from core.project_layout.infer_layout import InferLayout
 from core.project_layout.project_layout_file import (
     LoadProjectLayout,
@@ -9,32 +28,13 @@ from core.project_layout.project_layout_file import (
 from core.project_layout.resolve_recordings import ResolveRecordings
 from core.project_layout.scan_project_tree import ScanProjectTree
 from core.project_layout.suggest_talker_names import SuggestTalkerNames
-from core.read_tiers.preview_annotation_table import PreviewAnnotationTable
-from phonlab_project.constants import (
-    ANNOTATION_FORMATS,
-    DATA_FILE_MIN_COVERAGE,
-    TALKER_FIELD_NAMES,
-)
-from phonlab_project.layout.import_report import (
-    DataFileCandidate,
-    FolderSources,
-    LayoutSuggestion,
-    ResolvedProject,
-)
-from phonlab_project.layout.project_layout import (
-    ChannelRole,
-    DataFileKind,
-    DataFileRole,
-    FolderLevel,
-    ProjectLayout,
-)
-from phonlab_project.layout.project_scan import ProjectScan
-from phonlab_project.layout.template_variables import (
+from core.project_layout.template_variables import (
     layout_variables,
     talker_template_problem,
     without_unusable_templates,
 )
-from phonlab_project.readers.table_format import ColumnRole, TableFormat, TimeUnit
+from core.read_tiers.preview_annotation_table import PreviewAnnotationTable
+from core.read_tiers.table_format import ColumnRole, TableFormat, TimeUnit
 from res.constants import PROJECT_PREVIEW_ROWS, PROJECT_REPORT_EXAMPLES
 from ui.base.view_model import ViewModel
 from ui.project_layout.state.annotation_table_state import AnnotationTableState
@@ -527,12 +527,12 @@ class ProjectLayoutViewModel(ViewModel):
             n_duplicate_audio=len(report.duplicate_audio),
             duplicate_audio_examples=report.duplicate_audio[:PROJECT_REPORT_EXAMPLES],
             annotation_ext=self.layout.annotation_ext or "",
-            annotation_exts=[
-                ext
-                for ext in ANNOTATION_FORMATS
+            annotation_formats={
+                ext: name
+                for ext, name in ANNOTATION_FORMATS.items()
                 if self.suggestion.annotation_sources[ext].n_paired > 0
                 or ext == self.layout.annotation_ext
-            ],
+            },
             annotation_dir=self.layout.annotation_dir,
             annotation_folders=[
                 FolderChoiceState(f.folder, f.n_files)

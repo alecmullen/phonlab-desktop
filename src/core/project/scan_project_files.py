@@ -1,10 +1,10 @@
-from phonlab_project.layout.plan_project import (
+from core.project_layout.entity.project_file import ProjectFile
+from core.project_layout.plan_project import (
     is_annotation_file,
     is_audio_file,
     matching_annotation_files,
     plan_project,
 )
-from phonlab_project.layout.project_file import ProjectFile
 
 __all__ = [
     "is_annotation_file",

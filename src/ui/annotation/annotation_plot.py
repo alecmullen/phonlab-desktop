@@ -67,6 +67,9 @@ class AnnotationPlot(DocumentPlot):
 
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
 
+        self.shortcuts_active = True
+        self.update_create_label_enabled()
+
         self.toggle_loading_overlay(self.view_model.loading_state.is_loading)
 
     def set_up_menu(self):
@@ -81,6 +84,14 @@ class AnnotationPlot(DocumentPlot):
 
         self.addAction(self.create_label_action)
         self.getViewBox().menu.addAction(self.create_label_action)
+
+        self.split_label_action = ContextMenuHintAction(
+            self.tr("Split Label"), parent=self
+        )
+        self.split_label_action.triggered.connect(self.split_label)
+
+        self.addAction(self.split_label_action)
+        self.getViewBox().menu.addAction(self.split_label_action)
 
         self.search_tier_action = ContextMenuHintAction(
             self.tr("Search in Tier..."),
@@ -105,11 +116,20 @@ class AnnotationPlot(DocumentPlot):
         self.getViewBox().menu.aboutToHide.connect(self.on_context_menu_about_to_close)
 
     def set_shortcuts_active(self, active: bool):
-        """Every document has an annotation plot with the same shortcut, and Qt counts
-        the plots of tabs that are not on screen too, so the shortcut is ambiguous
-        (and does nothing) as soon as a second document is open. Only the plot of the
-        document on screen should have its shortcut active"""
-        self.create_label_action.setEnabled(active)
+        """Prevent ambiguous shortcuts when multiple tabs are open"""
+        self.shortcuts_active = active
+        self.update_create_label_enabled()
+
+    def update_create_label_enabled(self):
+        """A label is made from the selection, so there is nothing to create
+        without one"""
+        self.create_label_action.setEnabled(
+            self.shortcuts_active and self.selection_region.isVisible()
+        )
+
+    def update_selection_region(self, box_left: float, xrange: float):
+        super().update_selection_region(box_left, xrange)
+        self.update_create_label_enabled()
 
     @pyqtSlot()
     def on_context_menu_about_to_close(self):
@@ -157,8 +177,6 @@ class AnnotationPlot(DocumentPlot):
 
         font = self.getAxis("left").style.get("tickFont") or QFont()
         metrics = QFontMetrics(font)
-        # A tier occupies y in [i, i + 1], so its name goes at the middle of that band,
-        # level with the labels
         ticks = [
             (
                 i + 0.5,
@@ -202,9 +220,6 @@ class AnnotationPlot(DocumentPlot):
         pos = self.getViewBox().mapSceneToView(a0.scenePos())
 
         if a0.button() == Qt.MouseButton.RightButton:
-            # The context menu, which the view box raises on this click as it does
-            # in the other plots (a one-button mouse makes a right click with
-            # Control+click)
             self.context_pos = pos
             a0.ignore()
             return
@@ -268,7 +283,7 @@ class AnnotationPlot(DocumentPlot):
         if label is None:
             return False
 
-        self.view_model.select_label(label)
+        self.view_model.play_label(label)
         return True
 
     def keyPressEvent(self, a0: QKeyEvent | None):
@@ -328,6 +343,12 @@ class AnnotationPlot(DocumentPlot):
         self.view_model.create_label_from_selection(
             type_idx, start, end, pixel_width * SAME_NODE_PIXEL_THRESH
         )
+
+    def split_label(self):
+        if self.context_pos is None:
+            raise RuntimeError("Right click position not captured")
+        type_idx, time = int(self.context_pos.y()), self.context_pos.x()
+        self.view_model.split_label(type_idx, time)
 
     def search_in_tier(self):
         if self.context_pos is not None:

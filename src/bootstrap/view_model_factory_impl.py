@@ -11,6 +11,7 @@ from core.annotation.repository.in_mem_annotation_repository import (
     InMemAnnotationRepository,
 )
 from core.annotation.search_tier import SearchTier
+from core.annotation.split_label import SplitLabel
 from core.annotation.update_label import UpdateLabel
 from core.annotation.update_node import UpdateNode
 from core.edit_audio.edit_audio import EditAudio
@@ -52,7 +53,6 @@ from core.transform_audio.prep_audio import PrepAudio
 from data.annotation.datasource.annotation_datasource import AnnotationDataSource
 from data.annotation.repository.annotation_repository import DataAnnotationRepository
 from data.base.database import SQLiteDatabase
-from phonlab_project.metadata import MetadataTarget
 from ui.annotation.annotation_view_model import AnnotationViewModel
 from ui.annotation.tier_search_view_model import TierSearchViewModel
 from ui.base.dependency_factory import ViewModelFactory
@@ -61,7 +61,9 @@ from ui.database_view.database_view_model import DatabaseViewModel
 from ui.document.document_view_model import DocumentViewModel
 from ui.main.main_view_model import MainViewModel
 from ui.metadata_import.metadata_import_view_model import MetadataImportViewModel
+from ui.metadata_import.state.metadata_import_state import InformationTarget
 from ui.project_layout.project_layout_view_model import ProjectLayoutViewModel
+from ui.spectral_slice.spectral_slice_view_model import SpectralSliceViewModel
 from ui.spectrogram.spectrogram_view_model import SpectrogramViewModel
 from ui.waveform.audio_wave_view_model import AudioWaveViewModel
 from ui.word_import.word_import_view_model import WordImportViewModel
@@ -103,6 +105,8 @@ class ViewModelFactoryImpl(ViewModelFactory):
         elif view_model_type is DatabaseViewModel:
             view_model = self.create_database_view_model(*args, **kwargs)
 
+        elif view_model_type is SpectralSliceViewModel:
+            view_model = self.create_spectral_slice_view_model(*args, **kwargs)
         if view_model is None:
             raise TypeError(f"No provider method for {view_model_type!s} found")
         else:
@@ -166,6 +170,7 @@ class ViewModelFactoryImpl(ViewModelFactory):
         return AnnotationViewModel(
             use_case_factory.provide(CreateLabel),
             use_case_factory.provide(UpdateLabel),
+            use_case_factory.provide(SplitLabel),
             use_case_factory.provide(UpdateNode),
             use_case_factory.provide(DeleteNode),
             use_case_factory.provide(ParseTextGrid),
@@ -187,27 +192,6 @@ class ViewModelFactoryImpl(ViewModelFactory):
             is_project=dir_path is not None,
         )
 
-    def create_audio_wave_view_model(self, channel_idx: int) -> AudioWaveViewModel:
-        return AudioWaveViewModel(channel_idx)
-
-    def create_main_view_model(self) -> MainViewModel:
-        use_case_factory = self.get_use_case_factory(None)
-
-        return MainViewModel(
-            use_case_factory.provide(LoadDisplayPlan),
-            use_case_factory.provide(SaveDisplayPlan),
-            use_case_factory.provide(LoadTierLayout),
-            use_case_factory.provide(SaveTierLayout),
-            use_case_factory.provide(WarmUpFormantTracking),
-            lambda dir_path: self.get_use_case_factory(dir_path).provide(
-                AddProjectFiles
-            ),
-            lambda dir_path: self.get_use_case_factory(dir_path).provide(
-                RebuildProject
-            ),
-            self.close_project,
-        )
-
     def create_project_layout_view_model(self, dir_path: str) -> ProjectLayoutViewModel:
         # These use cases only read the project's files, so they do not open (and so
         # do not create) the project database
@@ -225,7 +209,7 @@ class ViewModelFactoryImpl(ViewModelFactory):
         )
 
     def create_metadata_import_view_model(
-        self, dir_path: str, csv_path: str, target: MetadataTarget | None = None
+        self, dir_path: str, csv_path: str, target: InformationTarget | None = None
     ) -> MetadataImportViewModel:
         use_case_factory = self.get_use_case_factory(dir_path)
 
@@ -259,5 +243,30 @@ class ViewModelFactoryImpl(ViewModelFactory):
         use_case_factory = self.get_use_case_factory(dir_path)
 
         return DatabaseViewModel(
-            use_case_factory.provide(ListTables), use_case_factory.provide(ReadTable)
+            use_case_factory.provide(ListTables),
+            use_case_factory.provide(ReadTable),
+        )
+
+    def create_audio_wave_view_model(self, channel_idx: int) -> AudioWaveViewModel:
+        return AudioWaveViewModel(channel_idx)
+
+    def create_spectral_slice_view_model(self) -> SpectralSliceViewModel:
+        return SpectralSliceViewModel(self.create_spectrogram_view_model())
+
+    def create_main_view_model(self) -> MainViewModel:
+        use_case_factory = self.get_use_case_factory(None)
+
+        return MainViewModel(
+            use_case_factory.provide(LoadDisplayPlan),
+            use_case_factory.provide(SaveDisplayPlan),
+            use_case_factory.provide(LoadTierLayout),
+            use_case_factory.provide(SaveTierLayout),
+            use_case_factory.provide(WarmUpFormantTracking),
+            lambda dir_path: self.get_use_case_factory(dir_path).provide(
+                AddProjectFiles
+            ),
+            lambda dir_path: self.get_use_case_factory(dir_path).provide(
+                RebuildProject
+            ),
+            self.close_project,
         )

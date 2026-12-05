@@ -402,3 +402,22 @@ def test_new_plot_shows_view_model_playback_speed_checked(qtbot: QtBot):
     plot = AudioWavePlot(view_model)
 
     assert checked_speeds(plot) == [0.75]
+
+
+def test_spectral_slice_action_asks_the_view_model_to_open_the_window(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+):
+    view_model = AudioWaveViewModel()
+    calls = []
+    monkeypatch.setattr(view_model, "open_spectral_slice", lambda: calls.append(True))
+    plot = AudioWavePlot(view_model)
+
+    plot.spectral_slice_action.trigger()
+
+    assert calls == [True]
+
+
+def test_spectral_slice_action_is_in_the_context_menu(qtbot: QtBot):
+    plot = AudioWavePlot(AudioWaveViewModel())
+
+    assert plot.spectral_slice_action in plot.getViewBox().menu.actions()

@@ -9,12 +9,15 @@ from core.annotation.repository.in_mem_annotation_repository import (
     InMemAnnotationRepository,
 )
 from core.import_metadata.entity.information_source import InformationSource
+from core.import_metadata.entity.metadata import MetadataTarget
 from core.import_metadata.information_sources_file import LoadInformationSources
-from phonlab_project.metadata import MetadataTarget
-from phonlab_project.recording import Recording
+from core.project.entity.recording import Recording
 from ui.metadata_import.metadata_import_dialog import MetadataImportDialog
 from ui.metadata_import.metadata_import_view_model import MetadataImportViewModel
-from ui.metadata_import.state.metadata_import_state import MetadataImportState
+from ui.metadata_import.state.metadata_import_state import (
+    InformationTarget,
+    MetadataImportState,
+)
 
 
 def project() -> InMemAnnotationRepository:
@@ -268,7 +271,7 @@ def test_a_fixed_target_is_not_asked_about(tmp_path: Path):
     repository = InMemAnnotationRepository()
     repository.upsert_recordings([Recording("a", talkers=["t1"])])
     view_model = make_metadata_import_view_model(
-        str(tmp_path), str(csv), repository, MetadataTarget.TALKER
+        str(tmp_path), str(csv), repository, InformationTarget.TALKER
     )
     states: list = []
     view_model.subscribe(states.append)
@@ -287,7 +290,7 @@ def test_the_dialog_does_not_offer_the_choice_when_the_target_is_fixed(
     repository = InMemAnnotationRepository()
     repository.upsert_recordings([Recording("a", talkers=["t1"])])
     view_model = make_metadata_import_view_model(
-        str(tmp_path), str(csv), repository, MetadataTarget.TALKER
+        str(tmp_path), str(csv), repository, InformationTarget.TALKER
     )
     view_model.prepare()
 

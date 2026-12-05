@@ -60,7 +60,8 @@ class ProjectLayoutState(State):
     duplicate_audio_examples: list[str] = field(default_factory=list)
 
     annotation_ext: str = ""
-    annotation_exts: list[str] = field(default_factory=list)
+    # the annotation formats to choose from: extension -> name of the format
+    annotation_formats: dict[str, str] = field(default_factory=dict)
     annotation_dir: str = ""
     annotation_folders: list[FolderChoiceState] = field(default_factory=list)
     # several folders hold annotations of the same recordings

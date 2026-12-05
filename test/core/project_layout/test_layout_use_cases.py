@@ -2,21 +2,18 @@ from pathlib import Path
 
 from support.project_tree import talker_tree
 
-from core.project_layout.infer_layout import InferLayout
+from core.project_layout.entity.project_layout import FolderLevel, ProjectLayout
+from core.project_layout.infer_layout import InferLayout, infer_layout
 from core.project_layout.project_layout_file import (
     LoadProjectLayout,
     SaveProjectLayout,
+    load_layout,
+    save_layout,
 )
-from core.project_layout.resolve_recordings import ResolveRecordings
-from core.project_layout.scan_project_tree import ScanProjectTree
-from phonlab_project.layout.infer_layout import infer_layout
-from phonlab_project.layout.project_layout import FolderLevel, ProjectLayout
-from phonlab_project.layout.project_layout_file import load_layout, save_layout
-from phonlab_project.layout.resolve_recordings import resolve_recordings
-from phonlab_project.layout.scan_project_tree import scan_project_tree
+from core.project_layout.resolve_recordings import ResolveRecordings, resolve_recordings
+from core.project_layout.scan_project_tree import ScanProjectTree, scan_project_tree
 
-# The use cases of the app only call the functions of phonlab_project, which have the
-# tests of what they do (test/phonlab_project/layout)
+# What the functions behind these use cases do is tested next to this file
 
 
 def test_the_use_cases_give_what_the_functions_give(tmp_path: Path):

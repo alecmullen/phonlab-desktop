@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 
-from phonlab_project.metadata import MetadataTarget
+from core.import_metadata.entity.metadata import MetadataTarget
 
 
 @dataclass(frozen=True)

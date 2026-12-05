@@ -1,5 +1,6 @@
 from pytestqt.qtbot import QtBot
 
+from ui.spectral_slice.state.spectral_slice_action import SpectralSliceAction
 from ui.waveform.audio_wave_view_model import AudioWaveViewModel
 from ui.waveform.state.audio_wave_action import PlaybackSpeedAction
 from ui.waveform.state.audio_wave_range_state import AudioWaveScaleState
@@ -124,3 +125,12 @@ def test_set_playback_speed_stores_and_emits_state(qtbot: QtBot):
 
     assert view_model.playback_speed_state == PlaybackSpeedState(2.0)
     assert blocker.args == [PlaybackSpeedState(2.0)]
+
+
+def test_open_spectral_slice_emits_action(qtbot: QtBot):
+    view_model = AudioWaveViewModel()
+
+    with qtbot.waitSignal(view_model.state_changed, timeout=1000) as blocker:
+        view_model.open_spectral_slice()
+
+    assert isinstance(blocker.args[0], SpectralSliceAction)

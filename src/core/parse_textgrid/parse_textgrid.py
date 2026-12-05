@@ -3,13 +3,13 @@ from core.annotation.entity.annotation import (
     AnnotationLabel,
     AnnotationType,
 )
+from core.annotation.nodes import add_node_time, node_at
 from core.annotation.repository.annotation_repository import AnnotationRepository
 from core.base.use_case import UseCase
-from phonlab_project.constants import SAME_NODE_THRESHOLD
-from phonlab_project.nodes import add_node_time, node_at
-from phonlab_project.readers.read_tier_table import read_tier_table
-from phonlab_project.readers.read_tiers import read_tiers, with_tier_talkers
-from phonlab_project.readers.table_format import TierFile
+from core.project.constants import SAME_NODE_THRESHOLD
+from core.read_tiers.read_tier_table import read_tier_table
+from core.read_tiers.read_tiers import read_tiers, with_tier_talkers
+from core.read_tiers.table_format import TierFile
 
 
 class ParseTextGridError(ValueError):

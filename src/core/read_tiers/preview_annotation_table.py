@@ -1,18 +1,18 @@
 from core.base.use_case_sync import UseCaseSync
-from phonlab_project.readers.annotation_table import (
+from core.project.constants import TABLE_PREVIEW_ROWS
+from core.read_tiers.annotation_table import (
     audio_duration,
     load_table,
     number,
     resolve_unit,
     table_labels,
 )
-from phonlab_project.readers.table_format import (
+from core.read_tiers.table_format import (
     ColumnRole,
     TableFormat,
     TablePreview,
     TimeUnit,
 )
-from res.constants import TABLE_PREVIEW_ROWS
 
 
 class PreviewAnnotationTable(UseCaseSync[TablePreview]):

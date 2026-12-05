@@ -9,6 +9,7 @@ from core.annotation.load_annotation import LoadAnnotation
 from core.annotation.replace_in_tier import ReplaceInTier
 from core.annotation.repository.annotation_repository import AnnotationRepository
 from core.annotation.search_tier import SearchTier
+from core.annotation.split_label import SplitLabel
 from core.annotation.update_label import UpdateLabel
 from core.annotation.update_node import UpdateNode
 from core.edit_audio.edit_audio import EditAudio
@@ -69,6 +70,7 @@ class UseCaseFactory:
         self.clear_interval = ClearInterval(self.annotation_repository)
         self.create_label = CreateLabel(self.clear_interval, self.annotation_repository)
         self.update_label = UpdateLabel(self.annotation_repository)
+        self.split_label = SplitLabel(self.annotation_repository)
         self.search_tier = SearchTier(self.annotation_repository)
         self.replace_in_tier = ReplaceInTier(self.update_label)
         self.update_node = UpdateNode(self.annotation_repository)
@@ -78,6 +80,15 @@ class UseCaseFactory:
         self.add_tiers = AddTiers(self.annotation_repository)
         self.list_tier_names = ListTierNames(self.annotation_repository)
         self.write_textgrid = WriteTextGrid()
+        self.scan_project_tree = ScanProjectTree()
+        self.infer_layout = InferLayout()
+        self.resolve_recordings = ResolveRecordings()
+        self.load_project_layout = LoadProjectLayout()
+        self.save_project_layout = SaveProjectLayout()
+        self.suggest_talker_names = SuggestTalkerNames()
+        self.preview_annotation_table = PreviewAnnotationTable()
+        self.list_tables = ListTables(self.annotation_repository)
+        self.read_table = ReadTable(self.annotation_repository)
         self.load_display_plan = LoadDisplayPlan()
         self.save_display_plan = SaveDisplayPlan()
         self.load_tier_layout = LoadTierLayout()
@@ -109,15 +120,6 @@ class UseCaseFactory:
             self.apply_information_sources,
         )
         self.close_project = CloseProject(self.annotation_repository)
-        self.scan_project_tree = ScanProjectTree()
-        self.infer_layout = InferLayout()
-        self.resolve_recordings = ResolveRecordings()
-        self.load_project_layout = LoadProjectLayout()
-        self.save_project_layout = SaveProjectLayout()
-        self.suggest_talker_names = SuggestTalkerNames()
-        self.preview_annotation_table = PreviewAnnotationTable()
-        self.list_tables = ListTables(self.annotation_repository)
-        self.read_table = ReadTable(self.annotation_repository)
 
     def provide[T](
         self,
@@ -148,6 +150,8 @@ class UseCaseFactory:
             use_case = self.create_label
         if use_case_type is UpdateLabel:
             use_case = self.update_label
+        if use_case_type is SplitLabel:
+            use_case = self.split_label
         if use_case_type is SearchTier:
             use_case = self.search_tier
         if use_case_type is ReplaceInTier:
@@ -208,12 +212,10 @@ class UseCaseFactory:
             use_case = self.load_word_source
         if use_case_type is SaveWordSource:
             use_case = self.save_word_source
-
         if use_case_type is ListTables:
             use_case = self.list_tables
         if use_case_type is ReadTable:
             use_case = self.read_table
-
         if use_case_type is LoadDisplayPlan:
             use_case = self.load_display_plan
         if use_case_type is SaveDisplayPlan:

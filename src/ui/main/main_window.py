@@ -16,13 +16,13 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from core.project.find_project_dir import find_project_dir
 from core.project.scan_project_files import (
     is_annotation_file,
     is_audio_file,
     matching_annotation_files,
 )
 from core.settings.app_settings import settings
-from phonlab_project.metadata import MetadataTarget
 from res.constants import PROJECT_MARKER_FILES
 from ui.annotation.component.tier_display_dialog import TierDisplayDialog
 from ui.annotation.component.tier_font_dialog import TierFontDialog
@@ -63,8 +63,12 @@ from ui.main.state.openable_file import OpenableFile
 from ui.main.state.project_import_state import ImportStageState, ProjectImportState
 from ui.metadata_import.metadata_import_dialog import MetadataImportDialog
 from ui.metadata_import.metadata_import_view_model import MetadataImportViewModel
+from ui.metadata_import.state.metadata_import_state import InformationTarget
 from ui.project_layout.project_layout_dialog import ProjectLayoutDialog
 from ui.project_layout.project_layout_view_model import ProjectLayoutViewModel
+from ui.spectral_slice.spectral_slice_view_model import SpectralSliceViewModel
+from ui.spectral_slice.spectral_slice_window import SpectralSliceWindow
+from ui.spectral_slice.state.spectral_slice_action import SpectralSliceAction
 from ui.spectrogram.state.audio_prepped import AudioPrepped
 from ui.word_import.word_import_dialog import WordImportDialog
 from ui.word_import.word_import_view_model import WordImportViewModel
@@ -80,8 +84,9 @@ class MainWindow(QMainWindow):
         self.resize(1200, 800)
 
         self.filters = (
-            "Sound files and annotations (*.wav *.WAV *.TextGrid *.textgrid "
-            f"*.TEXTGRID *.eaf *.srt *.cha {' '.join(PROJECT_MARKER_FILES)})"
+            "Sound files, annotations and project files (*.wav *.WAV *.TextGrid "
+            "*.textgrid *.TEXTGRID *.eaf *.srt *.cha "
+            f"{' '.join(PROJECT_MARKER_FILES)})"
         )
         self.splash = None
         self.progress_dialog: QProgressDialog | None = None
@@ -90,6 +95,7 @@ class MainWindow(QMainWindow):
         self.import_title = ""
         self.clipboard: AudioState | None = None
         self.clip_counters: dict[str, int] = {}
+        self.spectral_slice_window: SpectralSliceWindow | None = None
         self.tier_search_dialog: TierSearchDialog | None = None
         self.tier_search_dir_path: str | None = None
 
@@ -150,20 +156,6 @@ class MainWindow(QMainWindow):
         )
         self.save_layout_action.setEnabled(False)
         self.save_layout_action.triggered.connect(self.save_window_layout)
-
-        self.project_layout_action = QAction(self.tr("Project &Layout…"), self)
-        self.project_layout_action.setStatusTip(
-            self.tr("Review how the project's folders and files are organized")
-        )
-        self.project_layout_action.triggered.connect(self.edit_project_layout)
-
-        self.inspect_database_action = QAction(
-            self.tr("Inspect Project &Database…"), self
-        )
-        self.inspect_database_action.setStatusTip(
-            self.tr("Look at the tables in the project database")
-        )
-        self.inspect_database_action.triggered.connect(self.inspect_database)
 
         self.audio_info_action = QAction(self.tr("Audio &Info"), self)
         self.audio_info_action.setShortcut("Ctrl+I")
@@ -303,6 +295,20 @@ class MainWindow(QMainWindow):
         )
         self.rebuild_annotation_action.triggered.connect(self.rebuild_annotation)
 
+        self.project_layout_action = QAction(self.tr("Project &Layout…"), self)
+        self.project_layout_action.setStatusTip(
+            self.tr("Review how the project's folders and files are organized")
+        )
+        self.project_layout_action.triggered.connect(self.edit_project_layout)
+
+        self.inspect_database_action = QAction(
+            self.tr("Inspect Project &Database…"), self
+        )
+        self.inspect_database_action.setStatusTip(
+            self.tr("Look at the tables in the project database")
+        )
+        self.inspect_database_action.triggered.connect(self.inspect_database)
+
         # Project Menu
         if mainMenu is not None:
             projectMenu = mainMenu.addMenu(self.tr("&Project"))
@@ -408,6 +414,25 @@ class MainWindow(QMainWindow):
             self.open_tier_search(state)
         elif isinstance(state, ArrangeTiersAction):
             self.arrange_tiers()
+        elif isinstance(state, SpectralSliceAction):
+            self.open_spectral_slice()
+
+    def open_spectral_slice(self):
+        """Show the spectral slice window (there is only ever one), following
+        the current document"""
+        doc = self.get_current_document()
+        if doc is None:
+            return
+
+        if self.spectral_slice_window is None:
+            self.spectral_slice_window = SpectralSliceWindow(
+                self.view_model_factory.create(SpectralSliceViewModel), self
+            )
+            self.spectral_slice_window.place_beside(self)
+
+        self.spectral_slice_window.view_model.attach(doc.view_model)
+        self.spectral_slice_window.show()
+        self.spectral_slice_window.raise_()
 
     def open_tier_search(self, action: TierSearchAction):
         """Show the search window for the tier, which stays open as the user moves
@@ -549,8 +574,8 @@ class MainWindow(QMainWindow):
         self.update_project_actions()
 
     def open_project_files(self, dir_path: str):
-        """Open the project's audio files. Annotation files are not read: once a project has
-        a database it holds the annotations, and Project > Rebuild re-reads them"""
+        """Open the project's audio files. Annotation files are not read: once a project
+        has a database it holds the annotations, and Project > Rebuild re-reads them"""
         files = [
             file._replace(annotation_file=None)
             for file in self.view_model.project_files()
@@ -580,6 +605,72 @@ class MainWindow(QMainWindow):
         self.rebuild_annotation_action.setEnabled(
             has_project and doc is not None and doc.view_model.file_stem is not None
         )
+
+    def review_project_layout(self, dir_path: str, force_review: bool = False) -> bool:
+        """Settle how the project's folders and files are organized, asking the user
+        when there is something to decide, and save it in the project. Returns False
+        if the user cancelled"""
+        layout_view_model = self.view_model_factory.create(
+            ProjectLayoutViewModel, dir_path
+        )
+        try:
+            return ProjectLayoutDialog.review_layout(
+                layout_view_model, self, force_review
+            )
+        except Exception as err:  # noqa: BLE001
+            QMessageBox.critical(self, self.tr("Project Layout"), str(err))
+            return False
+
+    @pyqtSlot()
+    def edit_project_layout(self):
+        """Review the layout, then bring the project database up to date with it"""
+        dir_path = self.view_model.dir_path
+        if dir_path is None:
+            return
+
+        if not self.review_project_layout(dir_path, force_review=True):
+            return
+
+        self.run_project_import(
+            self.view_model.add_project_files,
+            lambda state: self.finish_project_update(
+                state, self.tr("The project layout has been applied.")
+            ),
+            self.tr("Applying the project layout"),
+        )
+
+    def add_talkers(self):
+        """Add the columns of a table with a line for each talker to the talker table"""
+        dir_path = self.view_model.dir_path
+        if dir_path is None:
+            return
+
+        csv_path, _ = QFileDialog.getOpenFileName(
+            self,
+            self.tr("Choose a CSV file"),
+            dir_path,
+            self.tr("CSV files (*.csv *.tsv *.txt);;All files (*)"),
+        )
+        if csv_path == "":
+            return
+
+        view_model = self.view_model_factory.create(
+            MetadataImportViewModel,
+            dir_path,
+            csv_path,
+            target=InformationTarget.TALKER,
+        )
+        try:
+            view_model.prepare()
+        except (ValueError, OSError) as err:
+            QMessageBox.critical(self, self.tr("Add Information from CSV"), str(err))
+            return
+
+        dialog = MetadataImportDialog(view_model, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            QMessageBox.information(
+                self, self.tr("Add Information from CSV"), dialog.result_text
+            )
 
     @pyqtSlot()
     def add_new_files(self):
@@ -877,72 +968,6 @@ class MainWindow(QMainWindow):
             }[state.stage]
         )
 
-    def review_project_layout(self, dir_path: str, force_review: bool = False) -> bool:
-        """Settle how the project's folders and files are organized, asking the user
-        when there is something to decide, and save it in the project. Returns False
-        if the user cancelled"""
-        layout_view_model = self.view_model_factory.create(
-            ProjectLayoutViewModel, dir_path
-        )
-        try:
-            return ProjectLayoutDialog.review_layout(
-                layout_view_model, self, force_review
-            )
-        except Exception as err:  # noqa: BLE001
-            QMessageBox.critical(self, self.tr("Project Layout"), str(err))
-            return False
-
-    @pyqtSlot()
-    def edit_project_layout(self):
-        """Review the layout, then bring the project database up to date with it"""
-        dir_path = self.view_model.dir_path
-        if dir_path is None:
-            return
-
-        if not self.review_project_layout(dir_path, force_review=True):
-            return
-
-        self.run_project_import(
-            self.view_model.add_project_files,
-            lambda state: self.finish_project_update(
-                state, self.tr("The project layout has been applied.")
-            ),
-            self.tr("Applying the project layout"),
-        )
-
-    def add_talkers(self):
-        """Add the columns of a table with a line for each talker to the talker table"""
-        dir_path = self.view_model.dir_path
-        if dir_path is None:
-            return
-
-        csv_path, _ = QFileDialog.getOpenFileName(
-            self,
-            self.tr("Choose a CSV file"),
-            dir_path,
-            self.tr("CSV files (*.csv *.tsv *.txt);;All files (*)"),
-        )
-        if csv_path == "":
-            return
-
-        view_model = self.view_model_factory.create(
-            MetadataImportViewModel,
-            dir_path,
-            csv_path,
-            target=MetadataTarget.TALKER,
-        )
-        try:
-            view_model.prepare()
-        except (ValueError, OSError) as err:
-            QMessageBox.critical(self, self.tr("Add Information from CSV"), str(err))
-            return
-
-        dialog = MetadataImportDialog(view_model, self)
-        if dialog.exec() == QDialog.DialogCode.Accepted:
-            QMessageBox.information(
-                self, self.tr("Add Information from CSV"), dialog.result_text
-            )
-
     @pyqtSlot()
     def inspect_database(self):
         dir_path = self.view_model.dir_path
@@ -983,9 +1008,10 @@ class MainWindow(QMainWindow):
 
     def open_single_document(self, filenames: list[str], dir: str | None = None):
         """Open a sound file, with its TextGrid, ELAN or subtitle file if given. A file
-        in the project directory `dir` is part of the project; one anywhere else is
-        opened on its own, which closes the project, and is offered the annotation
-        file named like it in its folder if none is given"""
+        in the project directory `dir` is part of the project; if it is not in dir, the
+        project is closed. If it is in another project, that project is opened. Failing
+        that, the document is opened on its own, and is offered the annotation file
+        named like it in its folder if none is given"""
         audio_files = [name for name in filenames if is_audio_file(name)]
         annotation_files = [name for name in filenames if is_annotation_file(name)]
         if len(audio_files) == 0:
@@ -999,6 +1025,9 @@ class MainWindow(QMainWindow):
         if dir is not None and not Path(audio_file).is_relative_to(dir):
             self.close_project()
             dir = None
+
+        if dir is None:
+            dir = find_project_dir(audio_file)
 
         if dir is None:
             file_stem = Path(audio_file).with_suffix("").as_posix()
@@ -1050,7 +1079,7 @@ class MainWindow(QMainWindow):
     ):
         """Open as audio file in separate tabs. paired_files is a list of tuples in the format
         (file_stem, audio_file, annotation_file), where file_stem is the path to the audio file,
-        minus the suffix (relative path for project, absolute for ad-hoc singal document
+        minus the suffix (relative path for project, absolute for ad-hoc single document
         editing). audio_file and annotation_file are the absolute paths to the respective .wav
         and .TextGrid files. A recording stored as one audio file per channel has a fourth
         element: the absolute paths of those files, in channel order, which are opened as the
@@ -1183,6 +1212,15 @@ class MainWindow(QMainWindow):
                 doc.view_model.spectrogram_view_model.prepped_audio_state is not None
             )
 
+        if (
+            self.spectral_slice_window is not None
+            and not self.spectral_slice_window.isHidden()
+        ):
+            if doc is not None:
+                self.spectral_slice_window.view_model.attach(doc.view_model)
+            else:
+                self.spectral_slice_window.view_model.detach()
+
     def save_audio(self):
         doc = self.get_current_document()
         if not doc:
@@ -1227,8 +1265,7 @@ class MainWindow(QMainWindow):
 
     @pyqtSlot()
     def arrange_tiers(self):
-        """Ask which tiers to show and in what order, for every document: the tiers
-        belong to the project, not to a file"""
+        """Ask which tiers to show and in what order, for every document"""
         doc = self.get_current_document()
         if doc is None:
             return

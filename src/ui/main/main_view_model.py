@@ -6,12 +6,14 @@ import tomli_w
 from PyQt6.QtCore import pyqtSlot
 
 from core.project.add_project_files import AddProjectFiles
+from core.project.constants import PROJECT_DATABASE_FILENAME
 from core.project.entity.project_import_result import (
     ImportStage,
     ProjectImportResult,
 )
 from core.project.rebuild_project import RebuildProject
 from core.project.scan_project_files import scan_project_files
+from core.project_layout.entity.project_file import ProjectFile
 from core.settings.app_settings import settings
 from core.settings.entity.tier_layout import TierLayout
 from core.settings.load_display_plan import LoadDisplayPlan
@@ -19,8 +21,6 @@ from core.settings.load_tier_layout import LoadTierLayout
 from core.settings.save_display_plan import SaveDisplayPlan
 from core.settings.save_tier_layout import SaveTierLayout
 from core.track_formants.warm_up_formants import WarmUpFormantTracking
-from phonlab_project.layout.project_file import ProjectFile
-from res.constants import PROJECT_DATABASE_FILENAME
 from ui.base.view_model import ViewModel
 from ui.document.state.plot_layout_state import (
     PlotType,
@@ -121,7 +121,7 @@ class MainViewModel(ViewModel):
 
     def set_display_plan(self, plots: Iterable[PlotType]):
         """Make `plots` the display plan for the rest of the session"""
-        settings.display_plan = plot_names(plots_from_names(plot_names(plots)))
+        settings.display_plan = plot_names(plots)
 
     def save_window_layout(self):
         """Save the display plan and the tier layout in the project file, so the

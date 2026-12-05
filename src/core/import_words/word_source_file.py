@@ -7,7 +7,7 @@ import tomli_w
 from core.base.use_case_sync import UseCaseSync
 from core.import_metadata.information_sources_file import TOML_NAME
 from core.import_words.entity.word_table import WordSource
-from res.constants import WORDS_TOML_KEY
+from core.project.constants import WORDS_TOML_KEY
 
 
 class LoadWordSource(UseCaseSync[WordSource | None]):

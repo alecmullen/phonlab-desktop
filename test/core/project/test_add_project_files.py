@@ -13,9 +13,9 @@ from core.project.entity.project_import_result import (
     ImportStage,
     ProjectImportResult,
 )
-from phonlab_project.layout.project_file import ProjectFile
-from phonlab_project.readers.table_format import TierFile
-from phonlab_project.recording import Recording
+from core.project.entity.recording import Recording
+from core.project_layout.entity.project_file import ProjectFile
+from core.read_tiers.table_format import TierFile
 
 
 def make_use_case(

@@ -15,14 +15,13 @@ from core.save_audio.save_audio import SaveAudio
 from core.transform_audio.filter_audio import FilterAudio, FilterSpec
 from core.transform_audio.prep_audio import PrepAudio
 from res.constants import (
-    DEFAULT_PLAYBACK_SPEED,
     DEFAULT_WINDOW_LENGTH,
     LATENCY_WARNING_THRESHOLD_S,
     MAX_UNDO_HISTORY,
 )
 from ui.annotation.annotation_view_model import AnnotationViewModel
 from ui.annotation.state.add_tiers_state import AddTiersAction
-from ui.annotation.state.annotation_selected_state import AnnotationSelectedState
+from ui.annotation.state.annotation_play_state import AnnotationPlayState
 from ui.annotation.state.arrange_tiers_state import ArrangeTiersAction
 from ui.annotation.state.tier_display_state import TierDisplayState
 from ui.annotation.state.tier_search_state import TierSearchAction
@@ -40,6 +39,7 @@ from ui.document.state.audio_channel_state import (
 )
 from ui.document.state.audio_loaded import AudioLoaded
 from ui.document.state.channel_state import ChannelState
+from ui.document.state.cursor_state import CursorState
 from ui.document.state.document_window_state import DocumentWindowState
 from ui.document.state.edit_command_state import EditCommandState
 from ui.document.state.load_progress_state import LoadProgressState
@@ -49,6 +49,7 @@ from ui.document.state.plot_layout_state import PlotLayoutState, PlotType
 from ui.document.state.select_state import SelectState
 from ui.document.state.status_message_state import StatusMessageState
 from ui.main.state.audio_open_options import AudioOpenOptionsState, ChannelMode
+from ui.spectral_slice.state.spectral_slice_action import SpectralSliceAction
 from ui.spectrogram.spectrogram_view_model import SpectrogramViewModel
 from ui.spectrogram.state.audio_prepped import AudioPrepped
 from ui.waveform.audio_wave_view_model import AudioWaveViewModel
@@ -59,7 +60,6 @@ from ui.waveform.state.audio_wave_action import (
     AudioReverseAction,
     AudioRevertToOriginalAction,
     AudioScaleAction,
-    PlaybackSpeedAction,
 )
 from ui.waveform.state.audio_wave_state import to_audio_wave_state
 from ui.waveform.state.channel_active_state import ChannelActiveState
@@ -93,7 +93,6 @@ class DocumentViewModel(ViewModel):
         # Whether this document's tab is on screen (see set_shown)
         self.is_shown = True
         self.playback_state = PlaybackState()
-        self.playback_speed = DEFAULT_PLAYBACK_SPEED
         self.mark_state: MarkState = MarkState()
         self.audio_loaded_state: AudioLoaded = AudioLoaded()
 
@@ -134,7 +133,10 @@ class DocumentViewModel(ViewModel):
 
     @pyqtSlot(object)
     def on_sgram_state_change(self, model: State):
-        if isinstance(model, (LoadProgressState, AudioPrepped, StatusMessageState)):
+        if isinstance(
+            model,
+            (LoadProgressState, AudioPrepped, StatusMessageState, SpectralSliceAction),
+        ):
             self.state_changed.emit(model)
         if (
             isinstance(model, AudioPrepped)
@@ -151,22 +153,26 @@ class DocumentViewModel(ViewModel):
             (StatusMessageState, AddTiersAction, TierSearchAction, ArrangeTiersAction),
         ):
             self.state_changed.emit(model)
-        elif isinstance(model, AnnotationSelectedState):
-            self.select_and_play(model.sel_start, model.sel_end)
+        elif isinstance(model, AnnotationPlayState):
+            self.play_interval(model.start, model.end)
 
     @pyqtSlot(object)
     def on_wave_state_changed(self, model: State):
         if isinstance(
             model,
-            (AudioScaleAction, AudioResampleAction, AudioFilterAction, AudioInfoAction),
+            (
+                AudioScaleAction,
+                AudioResampleAction,
+                AudioFilterAction,
+                AudioInfoAction,
+                SpectralSliceAction,
+            ),
         ):
             self.state_changed.emit(model)
         elif isinstance(model, AudioReverseAction):
             self.reverse_audio()
         elif isinstance(model, AudioRevertToOriginalAction):
             self.revert_to_original()
-        elif isinstance(model, PlaybackSpeedAction):
-            self.set_playback_speed(model.speed)
         if isinstance(model, DeleteChannelState):
             self.delete_channel(model.idx)
         if isinstance(model, ChannelActiveState):
@@ -402,10 +408,7 @@ class DocumentViewModel(ViewModel):
         self.spectrogram_view_model.prep_audio(x, fs)
 
     def set_shown(self, shown: bool):
-        """Tell the document whether its tab is the one on screen. The spectrogram
-        is only computed for a shown document, so opening many files at once
-        computes one spectrogram, and each of the others when its tab is first
-        looked at"""
+        """Set if document is being shown. Only run spectrogram once document is showing."""
         if shown == self.is_shown:
             return
         self.is_shown = shown
@@ -467,8 +470,6 @@ class DocumentViewModel(ViewModel):
             except TypeError:
                 pass
             audio_wave_view_model.state_changed.connect(self.on_wave_state_changed)
-            if audio_wave_view_model.playback_speed_state.speed != self.playback_speed:
-                audio_wave_view_model.set_playback_speed(self.playback_speed)
 
     def update_annotation_state(self):
         primary_channel = self.primary_channel()
@@ -499,13 +500,7 @@ class DocumentViewModel(ViewModel):
             self.state_changed.emit(self.playback_state)
 
         self.audio_player.playback_poll.connect(on_poll)
-        self.audio_player.play(x, fs, start / fs, self.playback_speed)
-
-    def set_playback_speed(self, speed: float):
-        """Applies to the next playback; audio already playing is unaffected."""
-        self.playback_speed = speed
-        for audio_wave_view_model in self.audio_wave_view_models:
-            audio_wave_view_model.set_playback_speed(speed)
+        self.audio_player.play(x, fs, start / fs)
 
     def stop_audio(self):
         self.audio_player.stop()
@@ -746,12 +741,11 @@ class DocumentViewModel(ViewModel):
             return None
         return channel.x[start:end], channel.fs
 
-    def select_and_play(self, sel_start: float, sel_end: float):
-        self.start_selection(sel_start)
-        self.continue_selection(sel_end)
-        self.play_selected_audio()
-
     def play_selected_audio(self):
+        self.play_interval(self.select_state.sel_start, self.select_state.sel_end)
+
+    def play_interval(self, start_time: float, end_time: float):
+        """Play [start_time, end_time) in seconds, leaving the selection alone"""
         channel = self.primary_channel()
         if channel is None:
             self.state_changed.emit(
@@ -759,8 +753,8 @@ class DocumentViewModel(ViewModel):
             )
             return
 
-        start = int(self.select_state.sel_start * channel.fs)
-        end = int(self.select_state.sel_end * channel.fs)
+        start = int(start_time * channel.fs)
+        end = int(end_time * channel.fs)
 
         section = self._playback_section(start, end)
         if section is not None:
@@ -916,6 +910,11 @@ class DocumentViewModel(ViewModel):
         self.redo_stack.clear()
 
         self.state_changed.emit(self.plot_layout_state)
+
+    def set_cursor(self, x_pos: float, frequency: float | None = None):
+        """The mouse is at time `x_pos` over the plots, and at `frequency` Hz
+        when it is over the spectrogram"""
+        self.state_changed.emit(CursorState(x_pos, frequency))
 
     def set_mark(self, x_pos: float):
         self.mark_state = MarkState(position=x_pos, is_set=True)

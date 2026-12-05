@@ -127,6 +127,13 @@ class AudioWavePlot(DocumentPlot):
         self.filter_action = ContextMenuHintAction(self.tr("Filter..."), parent=self)
         self.filter_action.triggered.connect(self.view_model.filter_audio)
 
+        self.spectral_slice_action = ContextMenuHintAction(
+            self.tr("Spectral slice window"), parent=self
+        )
+        self.spectral_slice_action.triggered.connect(
+            self.view_model.open_spectral_slice
+        )
+
         self.revert_action = ContextMenuHintAction(
             self.tr("Revert to Original"), parent=self
         )
@@ -138,6 +145,7 @@ class AudioWavePlot(DocumentPlot):
             self.scale_action,
             self.reverse_action,
             self.filter_action,
+            self.spectral_slice_action,
             self.revert_action,
         ):
             self.getViewBox().menu.addAction(action)

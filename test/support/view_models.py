@@ -27,6 +27,7 @@ from core.annotation.repository.in_mem_annotation_repository import (
     InMemAnnotationRepository,
 )
 from core.annotation.search_tier import SearchTier
+from core.annotation.split_label import SplitLabel
 from core.annotation.update_label import UpdateLabel
 from core.annotation.update_node import UpdateNode
 from core.edit_audio.edit_audio import EditAudio
@@ -69,7 +70,6 @@ from core.track_formants.track_formants import TrackFormants
 from core.track_formants.warm_up_formants import WarmUpFormantTracking
 from core.transform_audio.filter_audio import FilterAudio
 from core.transform_audio.prep_audio import PrepAudio
-from phonlab_project.metadata import MetadataTarget
 from ui.annotation.annotation_view_model import AnnotationViewModel
 from ui.annotation.tier_search_view_model import TierSearchViewModel
 from ui.base.dependency_factory import ViewModelFactory
@@ -78,7 +78,9 @@ from ui.database_view.database_view_model import DatabaseViewModel
 from ui.document.document_view_model import DocumentViewModel
 from ui.main.main_view_model import MainViewModel
 from ui.metadata_import.metadata_import_view_model import MetadataImportViewModel
+from ui.metadata_import.state.metadata_import_state import InformationTarget
 from ui.project_layout.project_layout_view_model import ProjectLayoutViewModel
+from ui.spectral_slice.spectral_slice_view_model import SpectralSliceViewModel
 from ui.spectrogram.spectrogram_view_model import SpectrogramViewModel
 from ui.waveform.audio_wave_view_model import AudioWaveViewModel
 from ui.word_import.word_import_view_model import WordImportViewModel
@@ -138,6 +140,8 @@ class StubViewModelFactory(ViewModelFactory):
             view_model = make_word_import_view_model(*args, **kwargs)
         elif view_model_type is DatabaseViewModel:
             view_model = make_database_view_model(*args, **kwargs)
+        elif view_model_type is SpectralSliceViewModel:
+            view_model = SpectralSliceViewModel(make_spectrogram_view_model())
         else:
             raise TypeError(f"No stub provided for {view_model_type!s}")
         return cast(T, view_model)
@@ -150,6 +154,7 @@ def make_create_label(repository: SeedableAnnotationRepository) -> CreateLabel:
 def make_annotation_view_model(
     create_label: CreateLabel | None = None,
     update_label: UpdateLabel | None = None,
+    split_label: SplitLabel | None = None,
     update_node: UpdateNode | None = None,
     delete_node: DeleteNode | None = None,
     parse_text_grid: ParseTextGrid | None = None,
@@ -164,6 +169,7 @@ def make_annotation_view_model(
     return AnnotationViewModel(
         create_label or make_create_label(repository),
         update_label or UpdateLabel(repository),
+        split_label or SplitLabel(repository),
         update_node or UpdateNode(repository),
         delete_node or DeleteNode(repository),
         parse_text_grid or ParseTextGrid(repository),
@@ -184,6 +190,19 @@ def make_tier_search_view_model(
         SearchTier(repository),
         ReplaceInTier(UpdateLabel(repository)),
         is_project=dir_path is not None,
+    )
+
+
+def make_project_layout_view_model(dir_path: str) -> ProjectLayoutViewModel:
+    return ProjectLayoutViewModel(
+        dir_path,
+        ScanProjectTree(),
+        InferLayout(),
+        ResolveRecordings(),
+        LoadProjectLayout(),
+        SaveProjectLayout(),
+        SuggestTalkerNames(),
+        PreviewAnnotationTable(),
     )
 
 
@@ -225,19 +244,6 @@ def make_main_view_model(
     )
 
 
-def make_project_layout_view_model(dir_path: str) -> ProjectLayoutViewModel:
-    return ProjectLayoutViewModel(
-        dir_path,
-        ScanProjectTree(),
-        InferLayout(),
-        ResolveRecordings(),
-        LoadProjectLayout(),
-        SaveProjectLayout(),
-        SuggestTalkerNames(),
-        PreviewAnnotationTable(),
-    )
-
-
 def make_database_view_model(
     dir_path: str, repository: InMemAnnotationRepository | None = None
 ) -> DatabaseViewModel:
@@ -249,7 +255,7 @@ def make_metadata_import_view_model(
     dir_path: str,
     csv_path: str,
     repository: InMemAnnotationRepository | None = None,
-    target: MetadataTarget | None = None,
+    target: InformationTarget | None = None,
 ) -> MetadataImportViewModel:
     repository = repository or InMemAnnotationRepository()
     return MetadataImportViewModel(

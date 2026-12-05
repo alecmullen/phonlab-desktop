@@ -390,16 +390,14 @@ Any file moves or renames go in their own commits.
 
 What was built, and where it differs from the sketch above:
 
-- Moved since: the readers (`read_tiers`, `read_elan`, `read_srt`, ...) are in
-  `src/phonlab_project/readers/`, and the layout's data classes, the filename template
-  compiler, the audio-to-file pairing, channel detection and the import report are in
-  `src/phonlab_project/layout/`, so that they can go into the phonlab library. The use
-  cases below stay in `core` as one-line wrappers of the functions of the same
-  steps in `phonlab_project.layout` (`scan_project_tree`, `infer_layout`,
-  `resolve_recordings`, `load_layout`, `save_layout`, `plan_project`). The constants
-  they use are in `phonlab_project.constants`, node sharing in
-  `phonlab_project.nodes` and the naming of added columns in
-  `phonlab_project.columns`.
+- The readers (`read_tiers`, `read_elan`, `read_srt`, ...) are in `src/core/read_tiers/`;
+  the layout's data classes (in `entity/`), the filename template compiler, the
+  audio-to-file pairing, channel detection and the import report are in
+  `src/core/project_layout/`, each use case in the module of the function it runs. The
+  constants they use are in `core/project/constants.py`, node sharing in
+  `core/annotation/nodes.py` and the naming of added columns in
+  `core/import_metadata/columns.py`. These parts of `core`, and `data`, import nothing of
+  the desktop app, so that they can go into the phonlab library.
 - `core/project_layout/`: `ScanProject`, `InferLayout`, `ResolveRecordings`,
   `ImportRecordings`, `LoadProjectLayout` / `SaveProjectLayout`, the filename
   template compiler and the audio-to-file pairing (`pairing.py`).

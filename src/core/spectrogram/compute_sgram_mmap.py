@@ -23,21 +23,18 @@ class ComputeSpectrogramMmap(UseCase[SpectrogramMmap]):
         chunk_duration: int = 300,
         nw: float = SPECTROGRAM_MULTITAPER_NW,
         lift: float = SPECTROGRAM_CEPSTRAL_LIFT_SEC,
+        lpc_order: int = -1,
     ):
         sxx_mmap = t_mmap = None
         mmap_file = ts_file = ""
         try:
             n_freqs, frames_per_sec = self.estimate_resolution(
-                x, fs, window_size, step_size, order, sgram_type, nw, lift
+                x, fs, window_size, step_size, order, sgram_type, nw, lift, lpc_order
             )
 
             # Estimate total frames needed (with buffer)
             estimated_frames = int(frames_per_sec * (len(x) / fs) * 1.2)
 
-            # Every computation needs files of its own: this use case is shared by
-            # all documents, and a file recreated or deleted by one computation
-            # would pull the pages out from under another one still mapped to it
-            # (a bus error, SIGBUS, when it next touches them)
             temp_dir = tempfile.gettempdir()
             mmap_file = self.new_temp_file(temp_dir, "spectrogram_")
             ts_file = self.new_temp_file(temp_dir, "spectrogram_ts_")
@@ -46,8 +43,6 @@ class ComputeSpectrogramMmap(UseCase[SpectrogramMmap]):
                 mmap_file, ts_file, n_freqs, estimated_frames
             )
 
-            # The spectrogram outlives this generator, which ends normally once all
-            # chunks are computed. Remove the files when it is no longer referenced
             remove_file_when_released(sxx_mmap, mmap_file)
             remove_file_when_released(t_mmap, ts_file)
 
@@ -60,7 +55,15 @@ class ComputeSpectrogramMmap(UseCase[SpectrogramMmap]):
 
                 chunk = x[start:end]
                 ts, _, sxx = compute_typed_sgram(
-                    chunk, fs, sgram_type, window_size, step_size, order, nw, lift
+                    chunk,
+                    fs,
+                    sgram_type,
+                    window_size,
+                    step_size,
+                    order,
+                    nw,
+                    lift,
+                    lpc_order,
                 )
                 ts = ts + (start / fs)
 
@@ -102,13 +105,22 @@ class ComputeSpectrogramMmap(UseCase[SpectrogramMmap]):
         sgram_type: SpectrogramType = SpectrogramType.FFT,
         nw: float = SPECTROGRAM_MULTITAPER_NW,
         lift: float = SPECTROGRAM_CEPSTRAL_LIFT_SEC,
+        lpc_order: int = -1,
     ) -> tuple[int, float]:
         test_samples = min(len(x), fs)
 
         test_ts: np.ndarray
         test_sxx: np.ndarray
         test_ts, _, test_sxx = compute_typed_sgram(
-            x[:test_samples], fs, sgram_type, window_size, step_size, order, nw, lift
+            x[:test_samples],
+            fs,
+            sgram_type,
+            window_size,
+            step_size,
+            order,
+            nw,
+            lift,
+            lpc_order,
         )
 
         n_freqs = test_sxx.shape[0]
@@ -165,5 +177,4 @@ def remove_quietly(path: str):
     try:
         os.remove(path)
     except OSError:
-        # Already removed, or (on Windows) still mapped by something else
         pass

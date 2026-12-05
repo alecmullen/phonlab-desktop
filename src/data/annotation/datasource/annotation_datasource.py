@@ -2,10 +2,23 @@ import re
 from collections import Counter
 from typing import Any
 
-from sqlalchemy import Row, delete, exists, func, inspect, or_, select, text
+from sqlalchemy import (
+    Column,
+    Row,
+    bindparam,
+    delete,
+    exists,
+    func,
+    inspect,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.orm import Session, aliased, selectinload
 
+from core.import_metadata.entity.metadata import MetadataColumn, MetadataTarget
 from core.inspect_database.entity.table_data import TableData
+from core.project.entity.recording import Recording, RecordingUpsertResult
 from data.annotation.entity.annotation import AnnotationEntity
 from data.annotation.entity.annotation_label import AnnotationLabelEntity
 from data.annotation.entity.annotation_node import AnnotationNodeEntity
@@ -16,24 +29,16 @@ from data.annotation.entity.talker import TalkerEntity
 from data.annotation.entity.word import WordEntity
 from data.annotation.mapping.annotation_mapping import set_recording_columns
 from data.base.base_entity import BaseEntity
+from data.base.columns import COLUMN_TYPES, add_columns_if_missing, reflect
 from data.base.datasource import DataSource
-from phonlab_project.metadata import MetadataColumn, MetadataTarget
-from phonlab_project.recording import Recording, RecordingUpsertResult
+from data.base.schema_info import SchemaInfoEntity
 
 SAFE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
-# Columns of the recording table that are only added when a recording has a value for
-# them, as most projects have none: name -> SQL type
-RECORDING_OPTIONAL_COLUMNS = {
-    "video_file": "TEXT",
-    "media_offset": "REAL",
-    "target_talker": "TEXT",
-}
-
 # what added information is about -> (table entity, column that identifies a row)
-METADATA_TABLES: dict[MetadataTarget, tuple[type[BaseEntity], str, str]] = {
-    MetadataTarget.RECORDING: (AnnotationEntity, "recording", "file_stem"),
-    MetadataTarget.TALKER: (TalkerEntity, "talker", "name"),
+METADATA_TABLES: dict[MetadataTarget, tuple[type[BaseEntity], str]] = {
+    MetadataTarget.RECORDING: (AnnotationEntity, "file_stem"),
+    MetadataTarget.TALKER: (TalkerEntity, "name"),
 }
 
 
@@ -47,13 +52,24 @@ READABLE_COLUMN = {
 }
 NODE_TABLE = "annotation_node"  # its times are shown with three places
 
-
-def _three_places(value: str) -> str:
-    """SQL for a time `value` as text with three places after the decimal point"""
-    return f"CASE WHEN {value} IS NULL THEN NULL ELSE printf('%.3f', {value}) END"
-
-
 FIRST_TABLES = ("recording", "talker", "recording_talker", "recording_channel")
+# tables that say something about the database, not about the project
+HIDDEN_TABLES = (SchemaInfoEntity.__tablename__,)
+
+
+def _three_places(value: float | None) -> str | None:
+    """A time as text with three places after the decimal point"""
+    return None if value is None else f"{value:.3f}"
+
+
+def _added_columns(columns: list[MetadataColumn]) -> list[Column]:
+    for column in columns:
+        if not SAFE_NAME.fullmatch(column.name):
+            raise ValueError(f"Not a usable column name: {column.name!r}")
+    return [
+        Column(column.name, COLUMN_TYPES[column.sql_type](), nullable=True)
+        for column in columns
+    ]
 
 
 class AnnotationDataSource(DataSource):
@@ -215,8 +231,6 @@ class AnnotationDataSource(DataSource):
     ) -> list[AnnotationNodeEntity]:
         with self.database.open_session() as session:
             session.add_all(nodes)
-            # The nodes keep what they were given (and the ids flushing assigns)
-            # instead of each being read again after the commit
             session.expire_on_commit = False
             session.commit()
         return nodes
@@ -264,57 +278,36 @@ class AnnotationDataSource(DataSource):
 
     def set_tier_talkers(self, annotation_id: int, talkers: dict[str, str]):
         """Says who produced each tier of an annotation (tier name -> talker name),
-        adding the talker column to the table of tiers the first time any is known
-        and the talker to the table of talkers if it is not there"""
-        with self.database.engine.begin() as connection:
-            present = {
-                row[1]
-                for row in connection.exec_driver_sql(
-                    'PRAGMA table_info("annotation_type")'
+        adding the talker to the table of talkers if it is not there"""
+        with self.database.open_session() as session:
+            known = {
+                talker.name: talker
+                for talker in session.scalars(
+                    select(TalkerEntity).where(TalkerEntity.name.in_(talkers.values()))
                 )
             }
-            if "talker_id" not in present:
-                connection.exec_driver_sql(
-                    'ALTER TABLE "annotation_type" ADD COLUMN "talker_id" '
-                    'INTEGER REFERENCES "talker" ("id")'
+            for name in set(talkers.values()) - known.keys():
+                known[name] = TalkerEntity(name=name)
+                session.add(known[name])
+            for type in session.scalars(
+                select(AnnotationTypeEntity).where(
+                    AnnotationTypeEntity.annotation_id == annotation_id,
+                    AnnotationTypeEntity.name.in_(talkers),
                 )
-            for tier, talker in talkers.items():
-                connection.execute(
-                    text(
-                        'INSERT INTO "talker" ("name") SELECT :talker WHERE NOT EXISTS '
-                        '(SELECT 1 FROM "talker" WHERE "name" = :talker)'
-                    ),
-                    {"talker": talker},
-                )
-                connection.execute(
-                    text(
-                        'UPDATE "annotation_type" SET "talker_id" = '
-                        '(SELECT "id" FROM "talker" WHERE "name" = :talker) '
-                        'WHERE "annotation_id" = :annotation AND "name" = :tier'
-                    ),
-                    {"talker": talker, "annotation": annotation_id, "tier": tier},
-                )
+            ):
+                type.talker = known[talkers[type.name]]
+            session.commit()
 
     def read_tier_talkers(self, annotation_id: int) -> dict[int, str]:
         """The talker of each tier of an annotation that has one (tier id -> talker
-        name); empty for a project in which no tier has a talker"""
-        with self.database.engine.connect() as connection:
-            if "talker_id" not in {
-                row[1]
-                for row in connection.exec_driver_sql(
-                    'PRAGMA table_info("annotation_type")'
-                )
-            }:
-                return {}
-            rows = connection.execute(
-                text(
-                    'SELECT t."id", k."name" FROM "annotation_type" t '
-                    'JOIN "talker" k ON k."id" = t."talker_id" '
-                    'WHERE t."annotation_id" = :annotation'
-                ),
-                {"annotation": annotation_id},
+        name)"""
+        with self.database.open_session() as session:
+            rows = session.execute(
+                select(AnnotationTypeEntity.id, TalkerEntity.name)
+                .join(TalkerEntity, TalkerEntity.id == AnnotationTypeEntity.talker_id)
+                .where(AnnotationTypeEntity.annotation_id == annotation_id)
             )
-            return {row[0]: row[1] for row in rows}
+            return {id: name for id, name in rows}
 
     def add_label(self, label: AnnotationLabelEntity) -> AnnotationLabelEntity:
         with self.database.open_session() as session:
@@ -442,63 +435,7 @@ class AnnotationDataSource(DataSource):
                     removed += 1
 
             session.commit()
-        self._set_optional_columns(recordings)
         return RecordingUpsertResult(created, updated, removed)
-
-    def _set_optional_columns(self, recordings: list[Recording]):
-        """Set the video, media offset and target talker of the recordings, adding a
-        column to the table first if some recording has a value for it and the table
-        lacks it"""
-        with self.database.engine.begin() as connection:
-            present = {
-                row[1]
-                for row in connection.exec_driver_sql('PRAGMA table_info("recording")')
-            }
-            columns = [
-                name
-                for name in RECORDING_OPTIONAL_COLUMNS
-                if name in present
-                or any(getattr(r, name) is not None for r in recordings)
-            ]
-            for name in columns:
-                if name not in present:
-                    connection.exec_driver_sql(
-                        f'ALTER TABLE "recording" ADD COLUMN "{name}" '
-                        f"{RECORDING_OPTIONAL_COLUMNS[name]}"
-                    )
-            if columns:
-                assignments = ", ".join(f'"{name}" = :{name}' for name in columns)
-                connection.execute(
-                    text(
-                        f'UPDATE "recording" SET {assignments} '
-                        "WHERE file_stem = :file_stem"
-                    ),
-                    [
-                        {
-                            "file_stem": recording.file_stem,
-                            **{name: getattr(recording, name) for name in columns},
-                        }
-                        for recording in recordings
-                    ],
-                )
-
-    def read_recording_optional_columns(self) -> dict[str, dict[str, Any]]:
-        """The video, media offset and target talker of each recording that the table
-        has columns for, by file stem; empty for a project that never had a value for
-        any of them"""
-        with self.database.engine.connect() as connection:
-            present = {
-                row[1]
-                for row in connection.exec_driver_sql('PRAGMA table_info("recording")')
-            }
-            columns = [name for name in RECORDING_OPTIONAL_COLUMNS if name in present]
-            if not columns:
-                return {}
-            selected = ", ".join(f'"{name}"' for name in columns)
-            rows = connection.exec_driver_sql(
-                f'SELECT file_stem, {selected} FROM "recording"'
-            )
-            return {row[0]: dict(zip(columns, row[1:])) for row in rows}
 
     def _set_links(
         self,
@@ -566,11 +503,8 @@ class AnnotationDataSource(DataSource):
             )
 
     def builtin_columns(self, target: MetadataTarget) -> list[str]:
-        entity, _, _ = METADATA_TABLES[target]
-        names = [column.name for column in entity.__table__.columns]
-        if target is MetadataTarget.RECORDING:
-            names += list(RECORDING_OPTIONAL_COLUMNS)
-        return names
+        entity, _ = METADATA_TABLES[target]
+        return [column.name for column in entity.__table__.columns]
 
     def add_metadata(
         self,
@@ -578,60 +512,42 @@ class AnnotationDataSource(DataSource):
         columns: list[MetadataColumn],
         values: dict[str, dict[str, Any]],
     ) -> int:
-        """Adds the columns to the table of `target` if it lacks them (SQLite adds a
-        column to a table that has rows in it without rewriting it), then sets
+        """Adds the columns to the table of `target` if it lacks them, then sets
         their values on the rows named in `values` (key -> column -> value).
         Returns how many rows were updated."""
-        _, table, key_column = METADATA_TABLES[target]
-        for column in columns:
-            if not SAFE_NAME.fullmatch(column.name):
-                raise ValueError(f"Not a usable column name: {column.name!r}")
+        entity, key_column = METADATA_TABLES[target]
+        name = entity.__tablename__
+        added = _added_columns(columns)
 
         updated = 0
         with self.database.engine.begin() as connection:
-            present = {
-                row[1]
-                for row in connection.exec_driver_sql(f'PRAGMA table_info("{table}")')
-            }
-            for column in columns:
-                if column.name not in present:
-                    connection.exec_driver_sql(
-                        f'ALTER TABLE "{table}" ADD COLUMN "{column.name}" '
-                        f"{column.sql_type.value}"
-                    )
-
-            if columns:
-                assignments = ", ".join(
-                    f'"{column.name}" = :v{index}'
-                    for index, column in enumerate(columns)
-                )
-                statement = text(
-                    f'UPDATE "{table}" SET {assignments} WHERE "{key_column}" = :key'
-                )
-                for key, row in values.items():
-                    params: dict[str, Any] = {"key": key}
-                    for index, column in enumerate(columns):
-                        params[f"v{index}"] = row.get(column.name)
-                    updated += connection.execute(statement, params).rowcount
+            add_columns_if_missing(connection, name, added)
+            if not columns:
+                return 0
+            table = reflect(connection, name)
+            statement = (
+                update(table)
+                .where(table.c[key_column] == bindparam("_key"))
+                .values({c.name: bindparam(f"_v{i}") for i, c in enumerate(columns)})
+            )
+            for key, row in values.items():
+                params: dict[str, Any] = {"_key": key}
+                for index, column in enumerate(columns):
+                    params[f"_v{index}"] = row.get(column.name)
+                updated += connection.execute(statement, params).rowcount
         return updated
 
     def read_metadata(self, target: MetadataTarget) -> dict[str, dict[str, Any]]:
         """The columns users added to the table of `target`, for each row"""
-        _, table, key_column = METADATA_TABLES[target]
+        entity, key_column = METADATA_TABLES[target]
         builtin = set(self.builtin_columns(target))
         with self.database.engine.connect() as connection:
-            extra = [
-                row[1]
-                for row in connection.exec_driver_sql(f'PRAGMA table_info("{table}")')
-                if row[1] not in builtin
-            ]
+            table = reflect(connection, entity.__tablename__)
+            extra = [c for c in table.columns if c.name not in builtin]
             if not extra:
                 return {}
-            selected = ", ".join(f'"{name}"' for name in extra)
-            rows = connection.exec_driver_sql(
-                f'SELECT "{key_column}", {selected} FROM "{table}"'
-            )
-            return {row[0]: dict(zip(extra, row[1:])) for row in rows}
+            rows = connection.execute(select(table.c[key_column], *extra))
+            return {row[0]: dict(zip((c.name for c in extra), row[1:])) for row in rows}
 
     def tier_label_counts(self, tier_name: str) -> dict[str, int]:
         with self.database.open_session() as session:
@@ -651,44 +567,32 @@ class AnnotationDataSource(DataSource):
     ) -> int:
         """Makes the word table again, with `columns` added to the word column, and a
         row for each of `rows` (word -> column -> value)"""
-        for column in columns:
-            if not SAFE_NAME.fullmatch(column.name):
-                raise ValueError(f"Not a usable column name: {column.name!r}")
-
-        table = BaseEntity.metadata.tables[WordEntity.__tablename__]
+        added = _added_columns(columns)
+        entity_table = BaseEntity.metadata.tables[WordEntity.__tablename__]
         with self.database.engine.begin() as connection:
-            table.drop(connection, checkfirst=True)
-            table.create(connection)
-            for column in columns:
-                connection.exec_driver_sql(
-                    f'ALTER TABLE "{table.name}" ADD COLUMN "{column.name}" '
-                    f"{column.sql_type.value}"
+            entity_table.drop(connection, checkfirst=True)
+            entity_table.create(connection)
+            add_columns_if_missing(connection, entity_table.name, added)
+            table = reflect(connection, entity_table.name)
+            if rows:
+                connection.execute(
+                    table.insert(),
+                    [
+                        {
+                            "word": word,
+                            **{c.name: row.get(c.name) for c in columns},
+                        }
+                        for word, row in rows
+                    ],
                 )
-            names = ["word", *(column.name for column in columns)]
-            statement = text(
-                f'INSERT INTO "{table.name}" ({", ".join(f'"{n}"' for n in names)}) '
-                f"VALUES ({', '.join(f':v{i}' for i in range(len(names)))})"
-            )
-            connection.execute(
-                statement,
-                [
-                    {
-                        "v0": word,
-                        **{f"v{i}": row.get(c.name) for i, c in enumerate(columns, 1)},
-                    }
-                    for word, row in rows
-                ],
-            )
         return len(rows)
 
     def list_tables(self) -> list[str]:
         with self.database.engine.connect() as connection:
             names = [
-                row[0]
-                for row in connection.exec_driver_sql(
-                    "SELECT name FROM sqlite_master WHERE type = 'table' "
-                    "AND name NOT LIKE 'sqlite_%'"
-                )
+                name
+                for name in inspect(connection).get_table_names()
+                if name not in HIDDEN_TABLES
             ]
         first = [name for name in FIRST_TABLES if name in names]
         return first + sorted(name for name in names if name not in first)
@@ -700,46 +604,49 @@ class AnnotationDataSource(DataSource):
         if name not in self.list_tables():
             raise ValueError(f"The database has no table called {name!r}")
         with self.database.engine.connect() as connection:
-            info = list(connection.exec_driver_sql(f'PRAGMA table_info("{name}")'))
+            table = reflect(connection, name)
             points_at = {
-                row[3]: (row[2], row[4])  # column -> (table, its column there)
-                for row in connection.exec_driver_sql(
-                    f'PRAGMA foreign_key_list("{name}")'
+                fk["constrained_columns"][0]: (
+                    fk["referred_table"],
+                    fk["referred_columns"][0],
                 )
+                for fk in inspect(connection).get_foreign_keys(name)
+                if len(fk["constrained_columns"]) == 1
             }
             per_table = Counter(ref for ref, _ in points_at.values())
 
-            selected, headers, joins = [], [], []
-            for index, row in enumerate(info):
-                column = row[1]
-                reference = points_at.get(column)
+            selected, headers, is_time = [], [], []
+            statement_from: Any = table
+            for column in table.columns:
+                reference = points_at.get(column.name)
                 if reference is not None and reference[0] in READABLE_COLUMN:
-                    table, to = reference
-                    alias = f"pointed{index}"
-                    joins.append(
-                        f'LEFT JOIN "{table}" AS {alias} '
-                        f'ON {alias}."{to}" = t."{column}"'
+                    pointed_name, to = reference
+                    pointed = reflect(connection, pointed_name).alias()
+                    statement_from = statement_from.outerjoin(
+                        pointed, pointed.c[to] == column
                     )
-                    value = f'{alias}."{READABLE_COLUMN[table]}"'
-                    selected.append(
-                        _three_places(value) if table == NODE_TABLE else value
-                    )
+                    selected.append(pointed.c[READABLE_COLUMN[pointed_name]])
                     headers.append(
-                        table if per_table[table] == 1 else column.removesuffix("_id")
+                        pointed_name
+                        if per_table[pointed_name] == 1
+                        else column.name.removesuffix("_id")
                     )
+                    is_time.append(pointed_name == NODE_TABLE)
                 else:
-                    value = f't."{column}"'
-                    is_time = name == NODE_TABLE and column == "time"
-                    selected.append(_three_places(value) if is_time else value)
-                    headers.append(column)
+                    selected.append(column)
+                    headers.append(column.name)
+                    is_time.append(name == NODE_TABLE and column.name == "time")
 
-            total = connection.exec_driver_sql(
-                f'SELECT COUNT(*) FROM "{name}"'
-            ).scalar()
-            rows = connection.exec_driver_sql(
-                f'SELECT {", ".join(selected)} FROM "{name}" AS t '
-                f"{' '.join(joins)} LIMIT {int(limit)}"
+            total = connection.scalar(select(func.count()).select_from(table))
+            rows = connection.execute(
+                select(*selected).select_from(statement_from).limit(int(limit))
             )
             return TableData(
-                name, headers, [list(row) for row in rows], int(total or 0)
+                name,
+                headers,
+                [
+                    [_three_places(v) if t else v for v, t in zip(row, is_time)]
+                    for row in rows
+                ],
+                int(total or 0),
             )

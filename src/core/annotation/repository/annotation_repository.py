@@ -6,9 +6,9 @@ from core.annotation.entity.annotation import (
     AnnotationType,
 )
 from core.annotation.entity.tier_label import TierLabel
+from core.import_metadata.entity.metadata import MetadataColumn, MetadataTarget
 from core.inspect_database.entity.table_data import TableData
-from phonlab_project.metadata import MetadataColumn, MetadataTarget
-from phonlab_project.recording import Recording, RecordingUpsertResult
+from core.project.entity.recording import Recording, RecordingUpsertResult
 
 
 class AnnotationRepository(Protocol):
@@ -33,8 +33,8 @@ class AnnotationRepository(Protocol):
         ...
 
     def get_annotation_by_id(self, id: int) -> Annotation: ...
-    def list_tier_names(self) -> list[str]:
-        """The distinct tier names across every annotation in the database, sorted"""
+    def list_type_names(self) -> list[str]:
+        """The distinct type names across every annotation in the database, sorted"""
         ...
 
     def find_annotation_by_file_stem(self, file_stem: str) -> Annotation | None: ...

@@ -9,7 +9,7 @@ from core.project.entity.project_import_result import (
     ImportStage,
     ProjectImportResult,
 )
-from phonlab_project.layout.project_file import ProjectFile
+from core.project_layout.entity.project_file import ProjectFile
 
 
 class AddProjectFiles(UseCase[ProjectImportResult]):
@@ -32,11 +32,16 @@ class AddProjectFiles(UseCase[ProjectImportResult]):
         self.parse_textgrid = parse_textgrid
 
     def __call__(
-        self, files: list[ProjectFile], replace: bool = False
+        self,
+        files: list[ProjectFile],
+        replace: bool = False,
+        remove_others: bool | None = None,
     ) -> Generator[ProjectImportResult, None, None]:
         """With `replace`, the annotations of `files` are read again even if the
         database has them, and replace what it has; nothing else in the database is
-        touched, so `files` may be some of the project's files."""
+        touched, so `files` may be some of the project's files. `remove_others` says
+        whether recordings that are not among `files` and have no annotation are
+        dropped; by default they are when `files` are the whole project."""
         yield ProjectImportResult(stage=ImportStage.REGISTERING)
 
         stems = [file.file_stem for file in files]
@@ -52,20 +57,28 @@ class AddProjectFiles(UseCase[ProjectImportResult]):
         # project and have no annotation content are dropped, so the database
         # follows the layout.
         recordings = [file.recording for file in files if file.recording is not None]
+        upserted = None
         if recordings:
-            self.annotation_repository.upsert_recordings(
+            upserted = self.annotation_repository.upsert_recordings(
                 recordings,
-                remove_others=not replace and len(recordings) == len(files),
+                remove_others=remove_others
+                if remove_others is not None
+                else not replace and len(recordings) == len(files),
             )
 
+        readable = [
+            file for file in files if file.textgrid_path is not None or file.tier_files
+        ]
         to_read = [
-            file
-            for file in files
-            if (file.textgrid_path is not None or file.tier_files)
-            and (replace or self._is_empty(file.file_stem))
+            file for file in readable if replace or self._is_empty(file.file_stem)
         ]
         result = ProjectImportResult(
-            total=len(to_read), registered=len(set(stems) - known)
+            total=len(to_read),
+            registered=len(set(stems) - known),
+            # (new recordings were registered above, so the upsert updated them too)
+            updated=sum(recording.file_stem in known for recording in recordings),
+            removed=upserted.removed if upserted else 0,
+            kept=[file.file_stem for file in readable if file not in to_read],
         )
         yield result
 
@@ -74,6 +87,7 @@ class AddProjectFiles(UseCase[ProjectImportResult]):
             yield dataclasses.replace(result, current=Path(current).name)
 
             imported, failed = list(result.imported), list(result.failed)
+            why_failed = dict(result.why_failed)
             try:
                 self.parse_textgrid.run_sync(
                     file.textgrid_path,
@@ -86,14 +100,16 @@ class AddProjectFiles(UseCase[ProjectImportResult]):
                     else None,
                 )
                 imported.append(file.file_stem)
-            except ValueError:
+            except ValueError as error:
                 # One unreadable TextGrid should not stop the others
                 failed.append(file.file_stem)
+                why_failed[file.file_stem] = str(error) or type(error).__name__
             result = dataclasses.replace(
                 result,
                 done=result.done + 1,
                 imported=imported,
                 failed=failed,
+                why_failed=why_failed,
                 current="",
             )
             yield result

@@ -15,7 +15,12 @@ from core.annotation.search_tier import SearchTier
 from core.annotation.update_label import UpdateLabel
 from core.annotation.update_node import UpdateNode
 from core.edit_audio.edit_audio import EditAudio
+from core.import_metadata.apply_information_sources import ApplyInformationSources
 from core.import_metadata.import_metadata import ImportMetadata
+from core.import_metadata.information_sources_file import (
+    LoadInformationSources,
+    SaveInformationSource,
+)
 from core.import_metadata.match_metadata import MatchMetadata
 from core.import_metadata.read_metadata_csv import ReadMetadataCsv
 from core.import_words.import_words import ImportWords
@@ -36,6 +41,7 @@ from core.project_layout.project_layout_file import (
 from core.project_layout.resolve_recordings import ResolveRecordings
 from core.project_layout.scan_project_tree import ScanProjectTree
 from core.project_layout.suggest_talker_names import SuggestTalkerNames
+from core.read_tiers.preview_annotation_table import PreviewAnnotationTable
 from core.save_audio.save_audio import SaveAudio
 from core.spectrogram.compute_sgram import ComputeSpectrogram
 from core.spectrogram.compute_sgram_mmap import ComputeSpectrogramMmap
@@ -74,9 +80,13 @@ USE_CASE_TYPES = [
     LoadProjectLayout,
     SaveProjectLayout,
     SuggestTalkerNames,
+    PreviewAnnotationTable,
     ReadMetadataCsv,
     MatchMetadata,
     ImportMetadata,
+    LoadInformationSources,
+    SaveInformationSource,
+    ApplyInformationSources,
     MatchWords,
     ImportWords,
     SaveUnmatchedWords,
