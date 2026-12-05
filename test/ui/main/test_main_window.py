@@ -37,6 +37,7 @@ from ui.annotation.annotation_plot import AnnotationPlot
 from ui.annotation.component.tier_display_dialog import TierDisplayDialog
 from ui.annotation.component.tier_font_dialog import TierFontDialog
 from ui.annotation.component.tier_search_dialog import TierSearchDialog
+from ui.annotation.state.arrange_tiers_state import ArrangeTiersAction
 from ui.annotation.state.tier_display_state import TierDisplayState
 from ui.annotation.state.tier_search_state import (
     TierLabelsChangedState,
@@ -2928,3 +2929,19 @@ def test_the_project_can_be_closed_after_the_database_window_was_closed(
     assert main_window.database_dialog is None
     main_window.close_project()  # used to raise: the window was already deleted
     database.engine.dispose()
+
+
+def test_the_context_menu_can_ask_for_the_tiers_to_be_shown_and_ordered(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch
+):
+    add_stemmed_document(main_window, "a")
+    asked: list = []
+    monkeypatch.setattr(
+        TierDisplayDialog,
+        "get_tiers",
+        staticmethod(lambda tiers, parent=None: asked.append(tiers)),
+    )
+
+    main_window.on_doc_state_change(ArrangeTiersAction())
+
+    assert len(asked) == 1
