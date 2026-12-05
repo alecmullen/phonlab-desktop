@@ -67,6 +67,9 @@ class AnnotationPlot(DocumentPlot):
 
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
 
+        self.shortcuts_active = True
+        self.update_create_label_enabled()
+
         self.toggle_loading_overlay(self.view_model.loading_state.is_loading)
 
     def set_up_menu(self):
@@ -102,8 +105,20 @@ class AnnotationPlot(DocumentPlot):
         self.getViewBox().menu.aboutToHide.connect(self.on_context_menu_about_to_close)
 
     def set_shortcuts_active(self, active: bool):
-        """Prevent ambiguous shortcuts when multible tabs open"""
-        self.create_label_action.setEnabled(active)
+        """Prevent ambiguous shortcuts when multiple tabs are open"""
+        self.shortcuts_active = active
+        self.update_create_label_enabled()
+
+    def update_create_label_enabled(self):
+        """A label is made from the selection, so there is nothing to create
+        without one"""
+        self.create_label_action.setEnabled(
+            self.shortcuts_active and self.selection_region.isVisible()
+        )
+
+    def update_selection_region(self, box_left: float, xrange: float):
+        super().update_selection_region(box_left, xrange)
+        self.update_create_label_enabled()
 
     @pyqtSlot()
     def on_context_menu_about_to_close(self):
@@ -257,7 +272,7 @@ class AnnotationPlot(DocumentPlot):
         if label is None:
             return False
 
-        self.view_model.select_label(label)
+        self.view_model.play_label(label)
         return True
 
     def keyPressEvent(self, a0: QKeyEvent | None):
