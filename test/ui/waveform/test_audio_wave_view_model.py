@@ -2,10 +2,12 @@ from pytestqt.qtbot import QtBot
 
 from ui.spectral_slice.state.spectral_slice_action import SpectralSliceAction
 from ui.waveform.audio_wave_view_model import AudioWaveViewModel
+from ui.waveform.state.audio_wave_action import PlaybackSpeedAction
 from ui.waveform.state.audio_wave_range_state import AudioWaveScaleState
 from ui.waveform.state.audio_wave_state import AudioWaveState
 from ui.waveform.state.channel_active_state import ChannelActiveState
 from ui.waveform.state.delete_channel_state import DeleteChannelState
+from ui.waveform.state.playback_speed_state import PlaybackSpeedState
 
 
 def test_default_state_has_unit_scale(qtbot: QtBot):
@@ -103,6 +105,26 @@ def test_delete_channel_emits_delete_state(qtbot: QtBot):
         view_model.delete_channel()
 
     assert isinstance(blocker.args[0], DeleteChannelState)
+
+
+def test_select_playback_speed_emits_action(qtbot: QtBot):
+    view_model = AudioWaveViewModel()
+
+    with qtbot.waitSignal(view_model.state_changed) as blocker:
+        view_model.select_playback_speed(0.5)
+
+    assert blocker.args == [PlaybackSpeedAction(0.5)]
+
+
+def test_set_playback_speed_stores_and_emits_state(qtbot: QtBot):
+    view_model = AudioWaveViewModel()
+    assert view_model.playback_speed_state == PlaybackSpeedState(1.0)
+
+    with qtbot.waitSignal(view_model.state_changed) as blocker:
+        view_model.set_playback_speed(2.0)
+
+    assert view_model.playback_speed_state == PlaybackSpeedState(2.0)
+    assert blocker.args == [PlaybackSpeedState(2.0)]
 
 
 def test_open_spectral_slice_emits_action(qtbot: QtBot):
