@@ -152,7 +152,7 @@ class MainWindow(QMainWindow):
 
         self.save_layout_action = QAction(self.tr("Save Window &Layout"), self)
         self.save_layout_action.setStatusTip(
-            self.tr("Save which plots are shown in the project file")
+            self.tr("Save which plots are shown in this project")
         )
         self.save_layout_action.setEnabled(False)
         self.save_layout_action.triggered.connect(self.save_window_layout)
@@ -178,8 +178,6 @@ class MainWindow(QMainWindow):
             fileMenu.addAction(self.close_action)
             fileMenu.addSeparator()
             fileMenu.addAction(self.save_audio_action)
-            fileMenu.addSeparator()
-            fileMenu.addAction(self.save_layout_action)
             fileMenu.addSeparator()
             fileMenu.addAction(self.audio_info_action)
             fileMenu.addSeparator()
@@ -241,7 +239,7 @@ class MainWindow(QMainWindow):
         self.sgramview_action = QAction(
             QIcon.fromTheme("view-media-visualization"), self.tr("&Spectrogram"), self
         )
-        self.sgramview_action.setStatusTip(self.tr("View waveform and spectrogram"))
+        self.sgramview_action.setStatusTip(self.tr("View spectrogram"))
         self.sgramview_action.setShortcut("Ctrl+2")
         self.sgramview_action.triggered.connect(self.plot_wave_sgram)
         self.sgramview_action.setEnabled(False)
@@ -267,7 +265,7 @@ class MainWindow(QMainWindow):
             QIcon.fromTheme("mail-send"), self.tr("Re-center"), self
         )
         self.recenter_action.setStatusTip(
-            self.tr("Center view on the selection, or the mark if nothing is selected")
+            self.tr("Center view on the selection, or the mark")
         )
         self.recenter_action.triggered.connect(self.recenter_on_selection)
 
@@ -282,7 +280,7 @@ class MainWindow(QMainWindow):
 
         self.rebuild_action = QAction(self.tr("&Rebuild Project…"), self)
         self.rebuild_action.setStatusTip(
-            self.tr("Read all TextGrids into a new project database")
+            self.tr("Read all annotation files into a new project database")
         )
         self.rebuild_action.triggered.connect(self.rebuild_project)
 
@@ -320,6 +318,8 @@ class MainWindow(QMainWindow):
             projectMenu.addSeparator()
             projectMenu.addAction(self.project_layout_action)
             projectMenu.addAction(self.inspect_database_action)
+            projectMenu.addSeparator()
+            projectMenu.addAction(self.save_layout_action)
         self.update_project_actions()
 
         self.add_tiers_action = QAction(self.tr("&Add Tiers…"), self)
@@ -338,7 +338,7 @@ class MainWindow(QMainWindow):
 
         self.choose_fonts_action = QAction(self.tr("Choose &Fonts…"), self)
         self.choose_fonts_action.setStatusTip(
-            self.tr("Choose the font of the labels of each annotation tier")
+            self.tr("Choose the fonts for the annotation tiers")
         )
         self.choose_fonts_action.setEnabled(False)
         self.choose_fonts_action.triggered.connect(self.choose_fonts)

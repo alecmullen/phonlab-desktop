@@ -16,7 +16,6 @@ class AudioPlayer(QObject):
     audio_queue = pyqtSignal(object, int)
 
     PLAYBACK_POLL_MS = 33
-    STOP_TIMEOUT_S = 2.0
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)

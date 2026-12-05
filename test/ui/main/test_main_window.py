@@ -5,7 +5,14 @@ import numpy as np
 import pytest
 from PyQt6.QtCore import QCoreApplication, QEvent, Qt
 from PyQt6.QtGui import QAction, QKeyEvent, QKeySequence
-from PyQt6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox, QWidget
+from PyQt6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QFileDialog,
+    QMenu,
+    QMessageBox,
+    QWidget,
+)
 from pytestqt.qtbot import QtBot
 from support.annotation_repository import SeedableAnnotationRepository
 from support.audio_player import FakeAudioPlayer
@@ -1560,12 +1567,12 @@ def test_project_menu_lists_the_project_actions(main_window: MainWindow):
         if action.text().replace("&", "") == "Project"
     )
 
-    actions = menu.actions()
-    assert actions[:2] == [main_window.add_files_action, main_window.rebuild_action]
-    assert actions[2].isSeparator()
-    assert actions[3:] == [
+    assert [action for action in menu.actions() if not action.isSeparator()] == [
+        main_window.add_files_action,
+        main_window.rebuild_action,
         main_window.project_layout_action,
         main_window.inspect_database_action,
+        main_window.save_layout_action,
     ]
 
 
@@ -3107,6 +3114,19 @@ def test_no_annotation_is_offered_when_one_is_chosen_or_the_file_is_in_the_proje
     main_window.open_single_document([str(tmp_path / "b.wav")], str(tmp_path))
 
     assert asked == []
+
+
+def test_save_window_layout_is_in_the_project_menu_not_the_file_menu(
+    main_window: MainWindow,
+):
+    def menu_named(name: str) -> QMenu:
+        return next(
+            action.menu()
+            for action in main_window.menuBar().actions()
+            if action.text().replace("&", "") == name
+        )
+
+    assert main_window.save_layout_action not in menu_named("File").actions()
 
 
 # --------------------------- spectral slice window ---------------------------
