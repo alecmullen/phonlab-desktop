@@ -43,6 +43,7 @@ from core.import_words.import_words import ImportWords
 from core.import_words.match_words import MatchWords
 from core.import_words.save_unmatched_words import SaveUnmatchedWords
 from core.import_words.word_source_file import SaveWordSource
+from core.inspect_database.inspect_database import ListTables, ReadTable
 from core.load_audio.load_audio import LoadAudio
 from core.parse_textgrid.parse_textgrid import ParseTextGrid
 from core.parse_textgrid.write_textgrid import WriteTextGrid
@@ -73,6 +74,7 @@ from ui.annotation.annotation_view_model import AnnotationViewModel
 from ui.annotation.tier_search_view_model import TierSearchViewModel
 from ui.base.dependency_factory import ViewModelFactory
 from ui.base.view_model import ViewModel
+from ui.database_view.database_view_model import DatabaseViewModel
 from ui.document.document_view_model import DocumentViewModel
 from ui.main.main_view_model import MainViewModel
 from ui.metadata_import.metadata_import_view_model import MetadataImportViewModel
@@ -136,6 +138,8 @@ class StubViewModelFactory(ViewModelFactory):
             view_model = make_metadata_import_view_model(*args, **kwargs)
         elif view_model_type is WordImportViewModel:
             view_model = make_word_import_view_model(*args, **kwargs)
+        elif view_model_type is DatabaseViewModel:
+            view_model = make_database_view_model(*args, **kwargs)
         elif view_model_type is SpectralSliceViewModel:
             view_model = SpectralSliceViewModel(make_spectrogram_view_model())
         else:
@@ -238,6 +242,13 @@ def make_main_view_model(
         ),
         close_project_database or (lambda _dir_path: None),
     )
+
+
+def make_database_view_model(
+    dir_path: str, repository: InMemAnnotationRepository | None = None
+) -> DatabaseViewModel:
+    repository = repository or InMemAnnotationRepository()
+    return DatabaseViewModel(ListTables(repository), ReadTable(repository))
 
 
 def make_metadata_import_view_model(

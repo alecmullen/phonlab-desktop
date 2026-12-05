@@ -148,4 +148,5 @@ PROJECT_REPORT_EXAMPLES = 8
 # -- Added Information (CSV files) --
 
 # -- Database Inspection --
+DATABASE_VIEW_ROW_LIMIT = 5000
 WORD_EXAMPLE_UNMATCHED = 8  # unmatched words shown in the word table dialog
