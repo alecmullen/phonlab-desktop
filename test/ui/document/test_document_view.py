@@ -1,6 +1,7 @@
 from itertools import pairwise
 
 import numpy as np
+import phonlab as phon
 import pytest
 from PyQt6.QtCore import QEvent, QMimeData, QPoint, QPointF, QRectF, Qt, QUrl
 from PyQt6.QtGui import QDragEnterEvent, QDropEvent, QMouseEvent, QWheelEvent
@@ -843,6 +844,83 @@ def test_on_mouse_moved_shows_frequency_status_over_spectrogram(
     assert "frequency" in all_plots_view.message_label.text()
 
 
+def test_on_mouse_moved_reports_cursor_time_to_view_model(
+    loaded_view: DocumentView, monkeypatch: pytest.MonkeyPatch
+):
+    times = []
+    monkeypatch.setattr(
+        loaded_view.view_model, "set_cursor", lambda x, f: times.append((x, f))
+    )
+    plot = loaded_view.document_plots[0]
+    pos = plot.getViewBox().mapViewToScene(QPointF(3.0, 0))
+
+    loaded_view.on_mouse_moved(pos)
+
+    # no frequency over the waveform
+    assert times == [(pytest.approx(3.0), None)]
+
+
+def test_on_mouse_moved_over_spectrogram_reports_cursor_frequency(
+    all_plots_view: DocumentView, monkeypatch: pytest.MonkeyPatch
+):
+    cursors = []
+    monkeypatch.setattr(
+        all_plots_view.view_model, "set_cursor", lambda x, f: cursors.append((x, f))
+    )
+    plot = plot_of(all_plots_view, SpectrogramPlot)
+    pos = scene_center(plot)
+    point = plot.getViewBox().mapSceneToView(pos)
+
+    all_plots_view.on_mouse_moved(pos)
+
+    assert cursors == [(pytest.approx(point.x()), pytest.approx(point.y()))]
+
+
+def test_on_mouse_moved_over_a_mel_spectrogram_reports_hertz(
+    all_plots_view: DocumentView, monkeypatch: pytest.MonkeyPatch
+):
+    cursors = []
+    monkeypatch.setattr(
+        all_plots_view.view_model, "set_cursor", lambda x, f: cursors.append((x, f))
+    )
+    plot = plot_of(all_plots_view, SpectrogramPlot)
+    plot.is_mel = True
+    pos = scene_center(plot)
+    mels = plot.getViewBox().mapSceneToView(pos).y()
+    hz = float(phon.mel_to_Hz(mels))
+
+    all_plots_view.on_mouse_moved(pos)
+
+    assert cursors[0][1] == pytest.approx(hz)
+    assert f"{hz:.0f} Hz" in all_plots_view.message_label.text()
+
+
+def test_on_mouse_moved_over_the_annotations_reports_no_frequency(
+    all_plots_view: DocumentView, monkeypatch: pytest.MonkeyPatch
+):
+    cursors = []
+    monkeypatch.setattr(
+        all_plots_view.view_model, "set_cursor", lambda x, f: cursors.append((x, f))
+    )
+
+    all_plots_view.on_mouse_moved(scene_center(plot_of(all_plots_view, AnnotationPlot)))
+
+    assert [frequency for _, frequency in cursors] == [None]
+
+
+def test_on_mouse_moved_outside_plots_does_not_report_cursor_time(
+    loaded_view: DocumentView, monkeypatch: pytest.MonkeyPatch
+):
+    times = []
+    monkeypatch.setattr(
+        loaded_view.view_model, "set_cursor", lambda x, f: times.append((x, f))
+    )
+
+    loaded_view.on_mouse_moved(QPointF(-1000, -1000))
+
+    assert times == []
+
+
 def test_on_mouse_moved_outside_plots_keeps_message(loaded_view: DocumentView):
     loaded_view.message_label.setText("unchanged")
 
@@ -1548,6 +1626,7 @@ def test_annotation_shortcut_is_active_while_the_document_is_shown(
     all_plots_view: DocumentView,
 ):
     plot = plot_of(all_plots_view, AnnotationPlot)
+    plot.update_selection_region(0.1, 0.2)
 
     assert all_plots_view.isVisible()
     assert plot.create_label_action.isEnabled()
@@ -1557,6 +1636,7 @@ def test_annotation_shortcut_is_switched_off_when_the_document_is_hidden(
     all_plots_view: DocumentView,
 ):
     plot = plot_of(all_plots_view, AnnotationPlot)
+    plot.update_selection_region(0.1, 0.2)
 
     all_plots_view.hide()
 
@@ -1567,6 +1647,7 @@ def test_annotation_shortcut_comes_back_when_the_document_is_shown_again(
     all_plots_view: DocumentView,
 ):
     plot = plot_of(all_plots_view, AnnotationPlot)
+    plot.update_selection_region(0.1, 0.2)
     all_plots_view.hide()
 
     all_plots_view.show()

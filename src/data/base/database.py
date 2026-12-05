@@ -40,8 +40,6 @@ class SQLiteDatabase(Database):
         self.dir_path = dir_path
         self.engine = create_engine(
             f"sqlite:///{Path(dir_path) / PROJECT_DATABASE_FILENAME}",
-            # Logging every statement slows large imports down a great deal, so it is
-            # only done when asked for (to see what the app does: PHONLAB_SQL_ECHO=1)
             echo=os.environ.get("PHONLAB_SQL_ECHO") == "1",
         )
         with self.engine.begin() as connection:

@@ -231,8 +231,6 @@ class AnnotationDataSource(DataSource):
     ) -> list[AnnotationNodeEntity]:
         with self.database.open_session() as session:
             session.add_all(nodes)
-            # The nodes keep what they were given (and the ids flushing assigns)
-            # instead of each being read again after the commit
             session.expire_on_commit = False
             session.commit()
         return nodes

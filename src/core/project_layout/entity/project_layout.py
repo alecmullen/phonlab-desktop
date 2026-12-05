@@ -12,7 +12,7 @@ def is_within(directory: str, folder: str) -> bool:
 
 @dataclass(frozen=True)
 class FolderLevel:
-    """What the folders at one depth under the project folder represent.
+    """What the folders at `depth` levels under the project folder represent.
 
     Attributes
     ----------
@@ -76,7 +76,6 @@ class DataFileRole:
     ext: str = ""
     kind: DataFileKind = DataFileKind.OTHER
     tier: str = ""
-    # how to read the files of an annotation kind as a table (None: work it out)
     table: TableFormat | None = None
 
     @property
@@ -121,32 +120,6 @@ class ProjectLayout:
     `save_layout`) so that the project is read the same way each time. The TOML can be
     edited by hand:
 
-    .. code-block:: toml
-
-        [import]
-        version = 1
-        audio_ext = [".wav"]
-        annotation_ext = ".cha"
-        annotation_dir = "Annotation"
-        include_unpaired_audio = true
-
-        [[import.levels]]        # one for each depth that means something
-        depth = 2
-        field = "region"
-
-        [[import.levels]]
-        depth = 3
-        field = ""
-        template = "{session}-{agegroup}"
-
-        [import.filename]
-        template = "re:(?P<gender>[fm])_(?P<num>\\d+)"
-
-        [import.talker]
-        template = "{region}_{session}_{agegroup}_{gender}_{num}"
-
-    The section after it, `[corpus]`, is not part of the layout (see `save_corpus`).
-
     Attributes
     ----------
 
@@ -188,16 +161,12 @@ class ProjectLayout:
 
     audio_ext: tuple[str, ...] = PROJECT_AUDIO_EXTENSIONS
     annotation_ext: str | None = ".textgrid"
-    # Where annotation files are read from, as a folder relative to the project
-    # directory. Empty means anywhere, which is wrong when several folders hold
-    # annotations of the same recordings.
     annotation_dir: str = ""
     include_unpaired_audio: bool = True
     levels: tuple[FolderLevel, ...] = ()
     filename_template: str = ""
     talker_template: str = ""
     data_files: tuple[DataFileRole, ...] = ()
-    # empty unless recordings are stored as separate audio files, one per channel
     channels: tuple[ChannelRole, ...] = ()
     version: int = LAYOUT_VERSION
 

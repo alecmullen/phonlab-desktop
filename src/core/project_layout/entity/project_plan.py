@@ -58,8 +58,6 @@ class ProjectPlan:
     files: list[ProjectFile] = field(default_factory=list)
     report: ImportReport = field(default_factory=ImportReport)
     suggestion: LayoutSuggestion | None = None
-    # the layout's filename template could not be used, so no variables were taken from
-    # file names
     template_unusable: bool = False
 
     @property
