@@ -1,11 +1,16 @@
 from pathlib import Path
 
+from support.audio_files import write_wavs
+
 from core.project.corpus import (
     adopt_corpus_description,
     load_corpus,
     read_corpus_description,
     save_corpus,
 )
+from core.project.import_project import ImportProject
+from core.read_project.open_project import OpenProject
+from data.project.project_databases import SQLiteProjectDatabases
 
 CDC = (
     "Title:\tCABank CORAAL Corpus\nCreator:\tKendall, Tyler\n"
@@ -59,3 +64,17 @@ def test_the_description_file_in_a_folder_of_the_project_is_adopted_once(
     save_corpus(tmp_path, {"title": "Edited by hand"})
     assert adopt_corpus_description(tmp_path) is False
     assert load_corpus(tmp_path) == {"title": "Edited by hand"}
+
+
+import_project = ImportProject(SQLiteProjectDatabases())
+open_project = OpenProject(SQLiteProjectDatabases())
+
+
+def test_importing_a_project_keeps_the_corpus_description_with_it(tmp_path: Path):
+    write_wavs(tmp_path, ["a.wav"])
+    (tmp_path / "0metadata.cdc").write_text(CDC, encoding="utf-8")
+
+    import_project(tmp_path)
+
+    with open_project(tmp_path) as project:
+        assert project.corpus()["doi"] == "10.21415/V68B-VW06"

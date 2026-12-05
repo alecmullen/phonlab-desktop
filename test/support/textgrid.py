@@ -1,5 +1,7 @@
 from pathlib import Path
 
+from support.audio_files import write_wavs
+
 SIMPLE_TEXTGRID = """File type = "ooTextFile"
 Object class = "TextGrid"
 xmin = 0
@@ -54,3 +56,13 @@ def word_and_phone_textgrid() -> str:
         + tier(1, "word", words)
         + tier(2, "phone", phones)
     )
+
+
+def textgrid_project(root: Path) -> Path:
+    """Two talkers' folders, two recordings each, all annotated"""
+    for t in ("aa1", "bb2"):
+        for n in (1, 2):
+            # of different lengths, so that they are not taken for channels of one
+            write_wavs(root, [f"{t}/{t}_0{n}.wav"], frames=100 * n)
+            (root / t / f"{t}_0{n}.TextGrid").write_text(word_and_phone_textgrid())
+    return root

@@ -1,10 +1,14 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
-from sqlalchemy.exc import DatabaseError
+from sqlalchemy.exc import DatabaseError, OperationalError
 
 from core.project.constants import PROJECT_DATABASE_FILENAME
 from core.project.entity.project_error import ProjectError
 from core.project.repository.project_databases import ProjectDatabases
+from data.annotation.datasource.annotation_datasource import AnnotationDataSource
+from data.annotation.repository.annotation_repository import DataAnnotationRepository
 from data.base.database import SQLiteDatabase
 from data.base.schema_info import SCHEMA_VERSION
 from data.project.datasource.project_datasource import ProjectDataSource
@@ -39,6 +43,26 @@ class SQLiteProjectDatabases(ProjectDatabases):
             reader.close()
             raise
         return reader
+
+    @contextmanager
+    def writing(
+        self, folder: Path, create: bool = False
+    ) -> Iterator[DataAnnotationRepository]:
+        file = folder / PROJECT_DATABASE_FILENAME
+        if file.is_file():
+            self.open_reader(folder).close()  # refuses what it cannot read
+        elif not create:
+            raise ProjectError(f"There is no project database at {file}")
+        database = SQLiteDatabase()
+        try:
+            database.connect(str(folder))
+            yield DataAnnotationRepository(AnnotationDataSource(database))
+        except OperationalError as error:
+            if "locked" in str(error):
+                raise in_use(file) from error
+            raise
+        finally:
+            database.close()
 
 
 def check_project_database(reader: DataProjectReader, file: Path) -> None:
