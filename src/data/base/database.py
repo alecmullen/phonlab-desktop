@@ -52,8 +52,6 @@ class SQLiteDatabase(Database):
         )
         self.engine = create_engine(
             url,
-            # Logging every statement slows large imports down a great deal, so it is
-            # only done when asked for (to see what the app does: PHONLAB_SQL_ECHO=1)
             echo=os.environ.get("PHONLAB_SQL_ECHO") == "1",
             connect_args={"timeout": LOCK_TIMEOUT},
         )

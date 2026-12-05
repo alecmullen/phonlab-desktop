@@ -21,7 +21,7 @@ from ui.annotation.state.annotation_node_state import (
     AnnotationNodeExtentState,
     AnnotationNodeState,
 )
-from ui.annotation.state.annotation_selected_state import AnnotationSelectedState
+from ui.annotation.state.annotation_play_state import AnnotationPlayState
 from ui.annotation.state.annotation_state import AnnotationState
 from ui.annotation.state.arrange_tiers_state import ArrangeTiersAction
 from ui.annotation.state.tier_display_state import TierDisplayState
@@ -275,20 +275,20 @@ def test_parse_textgrid_shows_status_message_on_invalid_tier_type(
     assert view_model.annotation_state.types == []
 
 
-def test_select_label_emits_selected_state_from_node_positions(qtbot: QtBot):
+def test_play_label_emits_play_state_from_node_positions(qtbot: QtBot):
     view_model = make_view_model(MOCK_ANNOTATION_NODES.copy(), start=0.0, end=2.0)
 
     with qtbot.waitSignal(view_model.state_changed, timeout=1000) as blocker:
-        view_model.select_label(AnnotationLabelState(s_node=0, e_node=2, label="x"))
+        view_model.play_label(AnnotationLabelState(s_node=0, e_node=2, label="x"))
 
-    assert blocker.args[0] == AnnotationSelectedState(0.0, 2.0)
+    assert blocker.args[0] == AnnotationPlayState(0.0, 2.0)
 
 
-def test_select_label_with_missing_node_raises(qtbot: QtBot):
+def test_play_label_with_missing_node_raises(qtbot: QtBot):
     view_model = make_view_model(MOCK_ANNOTATION_NODES.copy(), start=0.0, end=2.0)
 
     with pytest.raises(ValueError):
-        view_model.select_label(AnnotationLabelState(s_node=0, e_node=99, label="x"))
+        view_model.play_label(AnnotationLabelState(s_node=0, e_node=99, label="x"))
 
 
 def make_annotated_view_model(

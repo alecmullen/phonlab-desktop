@@ -66,6 +66,9 @@ from ui.metadata_import.metadata_import_view_model import MetadataImportViewMode
 from ui.metadata_import.state.metadata_import_state import InformationTarget
 from ui.project_layout.project_layout_dialog import ProjectLayoutDialog
 from ui.project_layout.project_layout_view_model import ProjectLayoutViewModel
+from ui.spectral_slice.spectral_slice_view_model import SpectralSliceViewModel
+from ui.spectral_slice.spectral_slice_window import SpectralSliceWindow
+from ui.spectral_slice.state.spectral_slice_action import SpectralSliceAction
 from ui.spectrogram.state.audio_prepped import AudioPrepped
 from ui.word_import.word_import_dialog import WordImportDialog
 from ui.word_import.word_import_view_model import WordImportViewModel
@@ -92,6 +95,7 @@ class MainWindow(QMainWindow):
         self.import_title = ""
         self.clipboard: AudioState | None = None
         self.clip_counters: dict[str, int] = {}
+        self.spectral_slice_window: SpectralSliceWindow | None = None
         self.tier_search_dialog: TierSearchDialog | None = None
         self.tier_search_dir_path: str | None = None
 
@@ -410,6 +414,25 @@ class MainWindow(QMainWindow):
             self.open_tier_search(state)
         elif isinstance(state, ArrangeTiersAction):
             self.arrange_tiers()
+        elif isinstance(state, SpectralSliceAction):
+            self.open_spectral_slice()
+
+    def open_spectral_slice(self):
+        """Show the spectral slice window (there is only ever one), following
+        the current document"""
+        doc = self.get_current_document()
+        if doc is None:
+            return
+
+        if self.spectral_slice_window is None:
+            self.spectral_slice_window = SpectralSliceWindow(
+                self.view_model_factory.create(SpectralSliceViewModel), self
+            )
+            self.spectral_slice_window.place_beside(self)
+
+        self.spectral_slice_window.view_model.attach(doc.view_model)
+        self.spectral_slice_window.show()
+        self.spectral_slice_window.raise_()
 
     def open_tier_search(self, action: TierSearchAction):
         """Show the search window for the tier, which stays open as the user moves
@@ -1188,6 +1211,15 @@ class MainWindow(QMainWindow):
             self.sgramview_action.setEnabled(
                 doc.view_model.spectrogram_view_model.prepped_audio_state is not None
             )
+
+        if (
+            self.spectral_slice_window is not None
+            and not self.spectral_slice_window.isHidden()
+        ):
+            if doc is not None:
+                self.spectral_slice_window.view_model.attach(doc.view_model)
+            else:
+                self.spectral_slice_window.view_model.detach()
 
     def save_audio(self):
         doc = self.get_current_document()

@@ -77,6 +77,14 @@ class SpectrogramPlot(DocumentPlot):
 
         self.getViewBox().menu.addAction(open_settings_action)
 
+        self.spectral_slice_action = ContextMenuHintAction(
+            self.tr("Spectral slice window"), parent=self
+        )
+        self.spectral_slice_action.triggered.connect(
+            self.view_model.open_spectral_slice
+        )
+        self.getViewBox().menu.addAction(self.spectral_slice_action)
+
         self.track_formants_action = ContextMenuHintAction(
             self.tr("Track formants..."), parent=self
         )
@@ -100,6 +108,10 @@ class SpectrogramPlot(DocumentPlot):
     def to_axis(self, hz: np.ndarray) -> np.ndarray:
         """Where frequencies (Hz) are on the vertical axis"""
         return phon.Hz_to_mel(hz) if self.is_mel else hz
+
+    def to_hz(self, y: float) -> float:
+        """The frequency (Hz) at `y` on the vertical axis"""
+        return float(phon.mel_to_Hz(y)) if self.is_mel else y
 
     def plot_formants(self, track: FormantTrackState):
         """Draw F1-F4 as red dots; frames without a measurement are skipped."""

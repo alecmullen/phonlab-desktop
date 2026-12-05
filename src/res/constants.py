@@ -85,6 +85,14 @@ MEL_AXIS_TICKS_HZ = (
 )
 CEPSTRAL_SEGMENT_SEC = 5
 
+# -- Spectral Slice --
+GOLDEN_RATIO = 1.618
+SPECTRAL_SLICE_MAX_RANGE_DB = 100  # most dB shown below the loudest spectrum
+SPECTRAL_SLICE_SIZE = (480, 320)  # px, of the figure
+# The colors of the two spectra, which the tabs for their settings share (Okabe-Ito:
+# distinguishable by color-blind viewers)
+SPECTRUM_COLORS = ("#0072B2", "#D55E00")
+
 # -- Formant Tracking --
 FORMANT_PREEMPHASIS = {
     "ifc": 0.94,

@@ -4,6 +4,6 @@ from ui.base.state import State
 
 
 @dataclass(frozen=True)
-class AnnotationSelectedState(State):
-    sel_start: float
-    sel_end: float
+class AnnotationPlayState(State):
+    start: float
+    end: float
