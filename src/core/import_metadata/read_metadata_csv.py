@@ -2,10 +2,15 @@ import csv
 import io
 from pathlib import Path
 
+import pandas as pd
+
 from core.base.use_case_sync import UseCaseSync
 from core.import_metadata.entity.metadata_table import MetadataTable
+from core.project.entity.project_error import ProjectError
 
 DELIMITERS = ",;\t|"
+# a table of information as a script gives it: a DataFrame, or a CSV file
+Table = pd.DataFrame | str | Path
 SNIFF_BYTES = 8192
 
 
@@ -52,3 +57,48 @@ class ReadMetadataCsv(UseCaseSync[MetadataTable]):
 
     def __call__(self, path: str) -> MetadataTable:
         return read_metadata_csv(path)
+
+
+def read_table(table: Table) -> MetadataTable:
+    """A DataFrame, or a CSV file, as rows of text, as a CSV file is read. Raises
+    ProjectError if the file cannot be read"""
+    if isinstance(table, pd.DataFrame):
+        frame = table.convert_dtypes()  # whole numbers stay whole
+        return MetadataTable(
+            [str(header) for header in frame.columns],
+            [
+                ["" if pd.isna(cell) else str(cell).strip() for cell in row]
+                for row in frame.itertuples(index=False, name=None)
+            ],
+        )
+    try:
+        return read_metadata_csv(str(table))
+    except (OSError, ValueError) as error:
+        raise ProjectError(f"Cannot read {table} as a table: {error}") from error
+
+
+def key_column(table: MetadataTable, key: str | None) -> str:
+    """The column of `table` named `key`, the first by default. Raises ProjectError if
+    it has no such column"""
+    if not table.headers:
+        raise ProjectError("The table has no columns")
+    if key is None:
+        return table.headers[0]
+    if key not in table.headers:
+        raise ProjectError(f"The table has no column {key!r}; it has {table.headers}")
+    return key
+
+
+def wanted_columns(
+    table: MetadataTable, key: str, wanted: list[str] | None
+) -> list[str]:
+    """The headers of the columns to add: all but the key, or those `wanted`"""
+    if wanted is not None and (
+        unknown := [h for h in wanted if h not in table.headers]
+    ):
+        raise ProjectError(f"The table has no column {unknown}; it has {table.headers}")
+    return [
+        header
+        for header in table.headers
+        if header != key and (wanted is None or header in wanted)
+    ]
