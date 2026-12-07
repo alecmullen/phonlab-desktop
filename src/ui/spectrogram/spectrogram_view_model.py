@@ -376,9 +376,9 @@ class SpectrogramViewModel(ViewModel):
 
     def emit_formants(self):
         """Emit the formants in the current window."""
-        start, end = self._window_seconds()
         visible = FormantTrack()
-        if end - start <= MAX_SGRAM_LENGTH:
+        if self._window_size_seconds() <= MAX_SGRAM_LENGTH:
+            start, end = self._window_seconds()
             visible = self.formant_track.between(start, end)
         self.state_changed.emit(to_formant_track_state(visible))
 
@@ -387,6 +387,12 @@ class SpectrogramViewModel(ViewModel):
             return 0.0, 0.0
         fs = self.prepped_audio_state.fs
         return self.window_state.start / fs, self.window_state.end / fs
+
+    def _window_size_seconds(self) -> float:
+        if self.prepped_audio_state is None:
+            return 0.0
+        fs = self.prepped_audio_state.fs
+        return (self.window_state.end - self.window_state.start) / fs
 
     def clear(self):
         """Forget the audio and the spectrogram, and stop computing it"""
