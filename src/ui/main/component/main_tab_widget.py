@@ -18,9 +18,8 @@ CLOSE_BUTTON_TEXT_MARGIN = 2
 
 
 class MainTabWidget(QTabWidget):
-    """The tabs of the main window. Each tab gets its own close button, which the
-    native one cannot be padded to match, on the side the platform puts it.
-    `tabCloseRequested` is emitted with the tab's index, as for a native button."""
+    """The tabs of the main window. `tabCloseRequested` is emitted with the tab's
+    index, as for a native button."""
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
