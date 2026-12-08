@@ -1290,14 +1290,15 @@ def test_annotation_menu_has_its_own_actions_first_then_a_separator_then_navigat
     menu.aboutToShow.emit()  # opening it again changes nothing
     actions = menu.actions()
 
-    assert actions[:4] == [
+    assert actions[:5] == [
         plot.create_label_action,
         plot.split_label_action,
         plot.search_tier_action,
+        plot.add_tiers_action,
         plot.arrange_tiers_action,
     ]
-    assert actions[4].isSeparator()
-    assert actions[5:] == [
+    assert actions[5].isSeparator()
+    assert actions[6:] == [
         all_plots_view.recenter_action,
         all_plots_view.set_mark_action,
         all_plots_view.remove_mark_action,
