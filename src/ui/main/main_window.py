@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QProgressDialog,
     QSizePolicy,
+    QSplitter,
     QToolBar,
     QWidget,
 )
@@ -56,6 +57,11 @@ from ui.main.component.main_tab_widget import MainTabWidget
 from ui.main.component.open_audio_dialog import DEFAULT_SAMPLE_RATE, OpenAudioDialog
 from ui.main.component.open_path_dialog import OpenPathDialog
 from ui.main.component.open_with_annotation_dialog import ask_open_with_annotation
+from ui.main.component.recording_list import (
+    RECORDING_LIST_DEFAULT_WIDTH,
+    RECORDING_LIST_MIN_WIDTH,
+    RecordingList,
+)
 from ui.main.component.save_audio_dialog import SaveAudioDialog
 from ui.main.main_view_model import MainViewModel
 from ui.main.state.audio_open_options import AudioOpenOptionsState, ChannelMode
@@ -103,7 +109,20 @@ class MainWindow(QMainWindow):
         self.tab_widget = MainTabWidget()
         self.tab_widget.tabCloseRequested.connect(self.close_tab)
         self.tab_widget.currentChanged.connect(self.on_tab_changed)
-        self.setCentralWidget(self.tab_widget)
+
+        # The recordings of the open project, to the left of the documents
+        self.recording_list = RecordingList()
+        self.recording_list.recording_requested.connect(self.open_recording)
+        self.recording_list.setVisible(False)
+        self.splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.splitter.addWidget(self.recording_list)
+        self.splitter.addWidget(self.tab_widget)
+        self.splitter.setStretchFactor(0, 0)
+        self.splitter.setStretchFactor(1, 1)
+        self.splitter.setSizes([RECORDING_LIST_DEFAULT_WIDTH, 1])
+        self.splitter.setChildrenCollapsible(True)
+        self.splitter.splitterMoved.connect(self.on_splitter_moved)
+        self.setCentralWidget(self.splitter)
 
         self.view_model_factory = view_model_factory
         self.view_model = view_model_factory.create(MainViewModel)
@@ -353,6 +372,15 @@ class MainWindow(QMainWindow):
                 annotationMenu.addAction(self.rebuild_annotation_action)
                 annotationMenu.addAction(self.export_annotation_action)
 
+        self.show_recordings_action = QAction(self.tr("&Recordings"), self)
+        self.show_recordings_action.setStatusTip(
+            self.tr("Show or hide the list of the project's recordings")
+        )
+        self.show_recordings_action.setCheckable(True)
+        self.show_recordings_action.setChecked(True)
+        self.show_recordings_action.setEnabled(False)
+        self.show_recordings_action.toggled.connect(self.update_recording_list_shown)
+
         # View Menu
         if mainMenu is not None:
             viewMenu = mainMenu.addMenu("&View")
@@ -362,6 +390,8 @@ class MainWindow(QMainWindow):
             viewMenu.addAction(self.annotationview_action)
             viewMenu.addAction(self.viewall_action)
             viewMenu.addAction(self.recenter_action)
+            viewMenu.addSeparator()
+            viewMenu.addAction(self.show_recordings_action)
 
     def create_toolbar(self):
         """Create application toolbar"""
@@ -482,7 +512,9 @@ class MainWindow(QMainWindow):
             None,
         )
 
-    def open_project_document(self, file_stem: str) -> DocumentView | None:
+    def open_project_document(
+        self, file_stem: str, title: str | None = None
+    ) -> DocumentView | None:
         dir_path = self.view_model.dir_path
         project_file = next(
             (
@@ -499,7 +531,7 @@ class MainWindow(QMainWindow):
         ):
             QMessageBox.information(
                 self,
-                self.tr("Search in Tier"),
+                title or self.tr("Search in Tier"),
                 self.tr("Cannot open the audio file for this match: {}").format(
                     Path(dir_path or "") / f"{file_stem}.wav"
                 ),
@@ -573,6 +605,7 @@ class MainWindow(QMainWindow):
         self.view_model.close_project()
         self.save_layout_action.setEnabled(False)
         self.update_project_actions()
+        self.refresh_recordings()
 
     def open_project_files(self, dir_path: str):
         """Open the project's audio files. Annotation files are not read: once a project
@@ -582,6 +615,7 @@ class MainWindow(QMainWindow):
             for file in self.view_model.project_files()
         ]
         self.open_files(files, dir_path)
+        self.refresh_recordings()
 
     def open_new_project(self, dir_path: str, state: ProjectImportState):
         """Report what was found in the new project's annotation files, then open its files"""
@@ -594,6 +628,53 @@ class MainWindow(QMainWindow):
                 self, self.tr("Project"), self.describe_new_project(state)
             )
         self.open_project_files(dir_path)
+
+    def refresh_recordings(self):
+        """List the recordings of the open project, or none when no project is open"""
+        has_project = self.view_model.dir_path is not None
+        stems = (
+            [file.file_stem for file in self.view_model.project_files()]
+            if has_project
+            else []
+        )
+        self.recording_list.set_recordings(stems)
+        doc = self.get_current_document()
+        self.recording_list.select(doc.view_model.file_stem if doc else None)
+        self.update_recording_list_shown()
+
+    def update_recording_list_shown(self):
+        """The list is there only while a project is open, and the View menu can hide it"""
+        has_project = self.view_model.dir_path is not None
+        self.show_recordings_action.setEnabled(has_project)
+        is_shown = has_project and self.show_recordings_action.isChecked()
+        self.recording_list.setVisible(is_shown)
+        if is_shown:
+            self.ensure_recording_list_width()
+
+    def ensure_recording_list_width(self):
+        """Give the list its default width back if it was dragged (nearly) shut, so
+        showing it again from the View menu does not leave it unusably thin"""
+        sizes = self.splitter.sizes()
+        if sizes[0] >= RECORDING_LIST_MIN_WIDTH:
+            return
+        total = sum(sizes) or self.splitter.width()
+        width = min(RECORDING_LIST_DEFAULT_WIDTH, total)
+        self.splitter.setSizes([width, max(total - width, 1)])
+
+    @pyqtSlot(int, int)
+    def on_splitter_moved(self, pos: int, index: int):
+        """Dragging the list shut hides it, as unticking it in the View menu does"""
+        if self.recording_list.isVisible() and self.splitter.sizes()[0] == 0:
+            self.show_recordings_action.setChecked(False)
+
+    @pyqtSlot(str)
+    def open_recording(self, file_stem: str):
+        """Show a recording of the project in a tab, opening it if it is not open"""
+        doc = self.find_document(file_stem) or self.open_project_document(
+            file_stem, self.tr("Open Recording")
+        )
+        if doc is not None:
+            self.tab_widget.setCurrentWidget(doc)
 
     def update_project_actions(self):
         """Project menu items only apply once a project directory is open"""
@@ -853,6 +934,7 @@ class MainWindow(QMainWindow):
             doc = self.tab_widget.widget(index)
             if isinstance(doc, DocumentView):
                 doc.view_model.reload_annotation()
+        self.refresh_recordings()
 
         QMessageBox.information(
             self,
@@ -1195,6 +1277,7 @@ class MainWindow(QMainWindow):
     def on_tab_changed(self, index: int):
         self.update_project_actions()
         doc = self.get_current_document()
+        self.recording_list.select(doc.view_model.file_stem if doc else None)
 
         self.add_tiers_action.setEnabled(doc is not None)
         self.arrange_tiers_action.setEnabled(doc is not None)
