@@ -1,0 +1,77 @@
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import (
+    QHBoxLayout,
+    QStyle,
+    QTabBar,
+    QTabWidget,
+    QToolButton,
+    QWidget,
+)
+
+from res.style import MAIN_TAB_STYLESHEET
+
+CLOSE_BUTTON_SIZE = 18
+# Between the close button and the edge of the tab, and between it and the text
+CLOSE_BUTTON_EDGE_MARGIN = 8
+CLOSE_BUTTON_TEXT_MARGIN = 2
+
+
+class MainTabWidget(QTabWidget):
+    """The tabs of the main window. Each tab gets its own close button, which the
+    native one cannot be padded to match, on the side the platform puts it.
+    `tabCloseRequested` is emitted with the tab's index, as for a native button."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setDocumentMode(True)
+        self.setStyleSheet(MAIN_TAB_STYLESHEET)
+
+    def tabInserted(self, index: int):
+        super().tabInserted(index)
+        bar = self.tabBar()
+        if bar is None:
+            return
+
+        side = self._close_button_side(bar)
+        is_left = side == QTabBar.ButtonPosition.LeftSide
+
+        button = QToolButton()
+        button.setObjectName("tabCloseButton")
+        button.setText("×")
+        button.setToolTip(self.tr("Close"))
+        button.setFixedSize(CLOSE_BUTTON_SIZE, CLOSE_BUTTON_SIZE)
+        button.setCursor(Qt.CursorShape.ArrowCursor)
+        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+
+        holder = QWidget()
+        layout = QHBoxLayout(holder)
+        layout.setContentsMargins(
+            CLOSE_BUTTON_EDGE_MARGIN if is_left else CLOSE_BUTTON_TEXT_MARGIN,
+            0,
+            CLOSE_BUTTON_TEXT_MARGIN if is_left else CLOSE_BUTTON_EDGE_MARGIN,
+            0,
+        )
+        layout.addWidget(button)
+
+        button.clicked.connect(lambda: self._request_close(holder))
+        bar.setTabButton(index, side, holder)
+
+    def _close_button_side(self, bar: QTabBar) -> QTabBar.ButtonPosition:
+        style = bar.style()
+        if style is not None:
+            hint = style.styleHint(QStyle.StyleHint.SH_TabBar_CloseButtonPosition)
+            if hint == QTabBar.ButtonPosition.LeftSide.value:
+                return QTabBar.ButtonPosition.LeftSide
+        return QTabBar.ButtonPosition.RightSide
+
+    def _request_close(self, holder: QWidget):
+        bar = self.tabBar()
+        if bar is None:
+            return
+        for index in range(self.count()):
+            if holder in (
+                bar.tabButton(index, QTabBar.ButtonPosition.LeftSide),
+                bar.tabButton(index, QTabBar.ButtonPosition.RightSide),
+            ):
+                self.tabCloseRequested.emit(index)
+                return
