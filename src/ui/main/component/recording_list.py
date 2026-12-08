@@ -16,7 +16,7 @@ class RecordingList(QWidget):
         self.setMinimumWidth(RECORDING_LIST_MIN_WIDTH)
 
         self.title = QLabel(self.tr("Recordings"))
-        self.title.setContentsMargins(8, 6, 8, 2)
+        self.title.setContentsMargins(8, 10, 8, 6)
         self.title.setStyleSheet("font-weight: 600;")
 
         self.list_widget = QListWidget()
