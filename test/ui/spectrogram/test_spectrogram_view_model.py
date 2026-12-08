@@ -17,7 +17,7 @@ from core.track_formants.entity.formant_method import FormantMethod
 from core.track_formants.entity.formant_options import FormantOptions
 from core.track_formants.entity.formant_track import FormantTrack
 from core.track_formants.track_formants import TrackFormants
-from res.constants import SPECTROGRAM_PERCENTILE_SAMPLE_SIZE
+from res.constants import MAX_SGRAM_LENGTH, SPECTROGRAM_PERCENTILE_SAMPLE_SIZE
 from ui.base.state import State
 from ui.document.state.audio_channel_state import AudioChannelState
 from ui.document.state.load_progress_state import LoadProgressState
@@ -979,6 +979,39 @@ def test_track_formants_emits_dots_in_the_window_as_chunks_arrive(
     job.on_success(piece(3.5, 2.0))
 
     np.testing.assert_allclose(received[-1].sec, [1.5, 2.0, 2.5])
+
+
+def test_formant_dots_are_shown_for_a_window_up_to_the_spectrogram_length_limit(
+    qtbot: QtBot,
+):
+    view_model = make_formant_view_model()  # prepped fs is 2000 Hz
+    view_model.formant_track = piece(1.0, 5.0, 10.0, 11.0)
+    view_model.window_state = SpectrogramWindowState(0, MAX_SGRAM_LENGTH * 2000)
+    received = []
+    view_model.subscribe(received.append)
+
+    view_model.emit_formants()
+
+    np.testing.assert_allclose(received[-1].sec, [1.0, 5.0, 10.0])
+
+
+def test_formant_dots_are_kept_for_a_window_of_the_limit_despite_rounding(
+    qtbot: QtBot,
+):
+    view_model = make_formant_view_model()
+    fs = 16000
+    # Subtracting the times (end / fs - start / fs) gives 10.000000000000002 here
+    start = 99701
+    end = start + MAX_SGRAM_LENGTH * fs
+    view_model.prepped_audio_state = AudioChannelState(np.zeros(end + fs), fs)
+    view_model.window_state = SpectrogramWindowState(start, end)
+    view_model.formant_track = piece(start / fs + 1, start / fs + 2)
+    received = []
+    view_model.subscribe(received.append)
+
+    view_model.emit_formants()
+
+    assert len(received[-1].sec) == 2
 
 
 def formant_progress(received: list) -> list[LoadProgressState]:
