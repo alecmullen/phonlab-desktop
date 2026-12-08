@@ -24,6 +24,11 @@ class MainTabWidget(QTabWidget):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setDocumentMode(True)
+
+        bar = self.tabBar()
+        if bar is not None:
+            bar.setUsesScrollButtons(True)
+            bar.setElideMode(Qt.TextElideMode.ElideNone)
         self.apply_theme()
 
         hints = QGuiApplication.styleHints()
