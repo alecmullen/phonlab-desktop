@@ -1,109 +1,103 @@
-import bisect
-import re
-from collections.abc import Iterator
+from core.annotation.entity.annotation import (
+    Annotation,
+    AnnotationLabel,
+    AnnotationType,
+)
+from core.annotation.nodes import add_node_time, node_at
+from core.annotation.repository.annotation_repository import AnnotationRepository
+from core.base.use_case import UseCase
+from core.project.constants import SAME_NODE_THRESHOLD
+from core.read_tiers.read_tier_table import read_tier_table
+from core.read_tiers.read_tiers import read_tiers, with_tier_talkers
+from core.read_tiers.table_format import TierFile
 
-from core.base.use_case_sync import UseCaseSync
-from core.parse_textgrid.annotation import Annotation, AnnotationLabel, AnnotationType
 
-SAME_NODE_THRESHOLD = 0.005
-INTERVAL_TIER_NAME = "IntervalTier"
+class ParseTextGridError(ValueError):
+    pass
 
 
-class ParseTextGrid(UseCaseSync):
-    def __init__(self, filename: str):
-        super().__init__()
-        self.filename = filename
+class ParseTextGrid(UseCase[Annotation]):
+    def __init__(self, annotation_repository: AnnotationRepository):
+        self.annotation_repository = annotation_repository
 
-        self.float_regex = re.compile(r"^[+-]?(?:\d+\.?\d*|\.\d+)$")
-        self.int_regex = re.compile(r"[-+]?\d+")
-        self.quote_regex = re.compile(r'"[^"]*"')
+    def __call__(
+        self,
+        file_path: str | None,
+        file_stem: str,
+        overwrite: bool = False,
+        tier_files: dict[str, TierFile] | None = None,
+        audio_path: str | None = None,
+        tier_talkers: dict[str, str] | None = None,
+    ):
+        """Replaces any existing content for file_stem only if overwrite is True. The
+        files are read before anything in the database is touched, so an unreadable
+        TextGrid leaves the existing annotation as it was.
 
-        self.token_regex = re.compile(r'"[^"]*"|\S+')
+        The annotation is the tiers of the TextGrid (if there is one) and a tier for
+        each of `tier_files` (tier name -> a text table of intervals and how to read it),
+        read with the help of the length of the audio file `audio_path`. A tier that
+        says who produced it keeps that as its talker; the others get the one
+        `tier_talkers` (tier name -> talker) gives, if any."""
+        try:
+            tiers = read_tiers(file_path) if file_path else []
+            tiers = with_tier_talkers(tiers, tier_talkers or {})
+            tiers += [
+                read_tier_table(tier.path, name, audio_path, tier.table)
+                for name, tier in (tier_files or {}).items()
+            ]
 
-    def invoke(self) -> Annotation:
-        with open(self.filename, mode="r", encoding="utf-8") as tg:
-            text = tg.read()
-            words = iter(re.findall(self.token_regex, text))
-
-            _start = self.get_next_float(words)
-            _end = self.get_next_float(words)
-
-            num_tiers = self.get_next_int(words)
+            existing = self.annotation_repository.find_annotation_by_file_stem(
+                file_stem
+            )
+            if existing is None:
+                id = self.annotation_repository.create_annotation(file_stem)
+            else:
+                id = existing.get_id()
+                if existing.nodes or existing.types:
+                    if not overwrite:
+                        raise ValueError(
+                            "Annotation for this file already exists in project database"
+                        )
+                    self.annotation_repository.clear_annotation(id)
+                # Otherwise the annotation has no content yet (a stem that was added
+                # without a TextGrid, or left behind by a parse that failed part-way),
+                # so fill it in
 
             node_times: list[float] = []
-            labels: dict[str, list[tuple[str, float, float]]] = {}
+            for tier in tiers:
+                for label in tier["labels"]:
+                    node_times = add_node_time(node_times, label[0])
+                    node_times = add_node_time(node_times, label[1])
 
-            for _ in range(num_tiers):
-                _tier_type = self.get_next_quoted_string(words)
-                if _tier_type == INTERVAL_TIER_NAME:
-                    tier_name = self.get_next_quoted_string(words)
-                    labels[tier_name] = []
+            nodes = self.annotation_repository.create_nodes(
+                id, node_times, SAME_NODE_THRESHOLD
+            )
+            node_ids_db, node_times_db = zip(
+                *sorted(nodes.items(), key=lambda item: item[1])
+            )
 
-                    _tier_start = self.get_next_float(words)
-                    _tier_end = self.get_next_float(words)
+            times, ids = list(node_times_db), list(node_ids_db)
+            types = [
+                AnnotationType(
+                    tier["name"],
+                    [to_label(times, ids, label) for label in tier["labels"]],
+                    talker=tier.get("talker"),
+                )
+                for tier in tiers
+            ]
+            self.annotation_repository.create_types(id, types)
 
-                    num_intervals = self.get_next_int(words)
-
-                    for i in range(num_intervals):
-                        interval_start = self.get_next_float(words)
-                        interval_end = self.get_next_float(words)
-                        interval_label = self.get_next_quoted_string(words)
-
-                        node_times = get_or_add_node(node_times, interval_start)
-                        node_times = get_or_add_node(node_times, interval_end)
-
-                        labels[tier_name].append(
-                            (interval_label, interval_start, interval_end)
-                        )
-
-        nodes = {idx: node for idx, node in enumerate(node_times)}
-        types = []
-        for tier_name, tier_labels in labels.items():
-            annotation_labels = []
-            for label in tier_labels:
-                label_text, start_time, end_time = label
-                s_node = bisect.bisect_left(node_times, start_time)
-                e_node = bisect.bisect_left(node_times, end_time)
-                annotation_labels.append(AnnotationLabel(s_node, e_node, label_text))
-
-            annotation_type = AnnotationType(type=tier_name, labels=annotation_labels)
-            types.append(annotation_type)
-
-        annotation = Annotation(nodes, types)
-        return annotation
-
-    def get_next_float(self, words: Iterator[str]) -> float:
-        match = get_next_match(words, self.float_regex)
-        return float(match.group()) if match is not None else None
-
-    def get_next_int(self, words: Iterator[str]) -> int:
-        match = get_next_match(words, self.int_regex)
-        return int(match.group()) if match is not None else None
-
-    def get_next_quoted_string(self, words: Iterator[str]) -> str:
-        match = get_next_match(words, self.quote_regex)
-        return match.group()[1:-1]
+            yield self.annotation_repository.get_annotation_by_id(id)
+        except Exception as err:
+            print(err)
+            raise ParseTextGridError from err
 
 
-def get_next_match(words: Iterator[str], regex: re.Pattern[str]) -> re.Match[str]:
-    x = None
-    while x is None:
-        try:
-            word = next(words)
-        except StopIteration as e:
-            raise SyntaxError("Invalid TextGrid. Missing expected token.") from e
-            return None
-        x = re.fullmatch(regex, word)
-    return x
-
-
-def get_or_add_node(node_times: list[float], new_time: float) -> list[float]:
-    idx = bisect.bisect_left(node_times, new_time)
-
-    if (
-        idx < len(node_times) and abs(node_times[idx] - new_time) < SAME_NODE_THRESHOLD
-    ) or (idx - 1 >= 0 and abs(node_times[idx - 1] - new_time) < SAME_NODE_THRESHOLD):
-        return node_times
-
-    bisect.insort(node_times, new_time)
-    return node_times
+def to_label(
+    node_times: list[float], node_ids: list[int], label: tuple
+) -> AnnotationLabel:
+    """The label with the nodes at its times. Times of different tiers that are
+    nearly the same share a node, so the node is the one nearest the time"""
+    s_node = node_at(node_times, node_ids, label[0])
+    e_node = s_node if label[1] is None else node_at(node_times, node_ids, label[1])
+    return AnnotationLabel(s_node, e_node, label[2])

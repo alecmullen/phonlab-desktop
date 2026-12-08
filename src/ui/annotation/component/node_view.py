@@ -3,57 +3,124 @@ from PyQt6.QtCore import QRectF, Qt
 from PyQt6.QtGui import QPainter, QPainterPath, QPicture
 from PyQt6.QtWidgets import QStyleOptionGraphicsItem, QWidget
 
-V_MARGIN = 7
-H_MARGIN = 5
+from res.constants import NODE_H_MARGIN, NODE_V_MARGIN
+from ui.annotation.state.annotation_node_state import AnnotationNodeState
 
 
 class NodeView(pg.GraphicsObject):
-    def __init__(self, x: float, ys: list[float], pixel_size: tuple[float, float]):
+    def __init__(
+        self,
+        parent_plot: pg.PlotItem,
+        nodes: list[AnnotationNodeState],
+        selected_node: int | None = None,
+    ):
         super().__init__()
-        self.x = x
-        self.ys = ys
-        self.pixel_size = pixel_size
+        self.nodes = nodes
+        self.selected_node = selected_node
 
-        self.setPos(x, ys[0])
+        self.parent_plot = parent_plot
+        self.view_rect: QRectF = parent_plot.getViewBox().viewRect()
+        self.setPos(self.view_rect.left(), self.view_rect.bottom())
 
-        circle = pg.PlotDataItem([0], [0], symbol="o", symbolPen="b", symbolSize=8)
-        circle.setParentItem(self)
+        self._plot_all_circles()
 
         self.pic = QPicture()
         self._generate_picture()
 
+    def _plot_all_circles(self):
+        blue_xs = []
+        blue_ys = []
+        red_xs = []
+        red_ys = []
+
+        for node in self.nodes:
+            if node.id != self.selected_node:
+                blue_xs.append(node.x)
+                blue_ys.append(node.extents[0].tier)
+            else:
+                red_xs.append(node.x)
+                red_ys.append(node.extents[0].tier)
+
+        self._plot_circles(blue_xs, blue_ys, "b")
+        if len(red_xs) > 0:
+            self._plot_circles(red_xs, red_ys, "r")
+
+    def _plot_circles(self, xs: list[float], ys: list[int], color: str):
+        circles = pg.PlotDataItem(
+            xs,
+            ys,
+            pen=None,
+            symbol="o",
+            symbolPen=color,
+            symbolBrush=color,
+            symbolSize=8,
+        )
+        circles.setParentItem(self)
+
     def _generate_picture(self):
-        self.prepareGeometryChange()
         painter = QPainter(self.pic)
 
-        solid_path = QPainterPath()
-        dotted_path = QPainterPath()
-        started = False
-        for y in [y - self.ys[0] for y in self.ys]:
-            if started and solid_path.currentPosition().y() != y:
-                dotted_path.moveTo(0, solid_path.currentPosition().y())
-                dotted_path.lineTo(0, y)
-            solid_path.moveTo(0, y)
-            solid_path.lineTo(0, y + 1)
+        solid_path_blue = QPainterPath()
+        dotted_path_blue = QPainterPath()
+        solid_path_red = QPainterPath()
+        dotted_path_red = QPainterPath()
 
-            started = True
+        for node in self.nodes:
+            self.prepareGeometryChange()
+            started = False
+            if node.id == self.selected_node:
+                solid_path = solid_path_red
+                dotted_path = dotted_path_red
+            else:
+                solid_path = solid_path_blue
+                dotted_path = dotted_path_blue
+            for extent in node.extents:
+                y = extent.tier
+                if started and solid_path.currentPosition().y() != y:
+                    dotted_path.moveTo(node.x, solid_path.currentPosition().y())
+                    dotted_path.lineTo(node.x, y)
 
-        pen = pg.mkPen(color="b", width=3)
-        pen.setCapStyle(Qt.PenCapStyle.FlatCap)
-        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+                solid_path.moveTo(node.x, y)
 
-        painter.setPen(pen)
-        painter.drawPath(solid_path)
+                if extent.has_point_label:
+                    solid_path.lineTo(node.x, y + 0.2)
+                else:
+                    solid_path.lineTo(node.x, y + 1)
 
-        pen = pg.mkPen("b", width=3)
-        pen.setStyle(Qt.PenStyle.DotLine)
-        pen.setDashPattern([1, 4])
-        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+                started = True
 
-        painter.setPen(pen)
-        painter.drawPath(dotted_path)
+        for solid_path, dotted_path, color in [
+            (solid_path_blue, dotted_path_blue, "b"),
+            (solid_path_red, dotted_path_red, "r"),
+        ]:
+            pen = pg.mkPen(color=color, width=3)
+            pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+
+            painter.setPen(pen)
+            painter.drawPath(solid_path)
+
+            pen = pg.mkPen(color=color, width=3)
+            pen.setStyle(Qt.PenStyle.DotLine)
+            pen.setDashPattern([1, 4])
+            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+
+            painter.setPen(pen)
+            painter.drawPath(dotted_path)
 
         painter.end()
+
+    def set_selected_node(self, node: int | None):
+        self.selected_node = node
+        self._generate_picture()
+        for item in self.allChildItems():
+            if isinstance(item, pg.PlotDataItem):
+                if (scene := item.scene()) is not None:
+                    scene.removeItem(item)
+                else:
+                    item.setParentItem(None)
+        self._plot_all_circles()
+        self.update()
 
     def paint(
         self,
@@ -65,9 +132,6 @@ class NodeView(pg.GraphicsObject):
             painter.drawPicture(0, 0, self.pic)
 
     def boundingRect(self) -> QRectF:
-        return QRectF(
-            -H_MARGIN * self.pixel_size[0],
-            -V_MARGIN * self.pixel_size[1],
-            2 * H_MARGIN * self.pixel_size[0],
-            self.ys[-1] - self.ys[0] + 1 + 2 * V_MARGIN * self.pixel_size[1],
+        return self.view_rect.adjusted(
+            -NODE_H_MARGIN, -NODE_V_MARGIN, NODE_H_MARGIN, NODE_V_MARGIN
         )

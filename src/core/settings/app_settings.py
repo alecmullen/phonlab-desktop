@@ -1,13 +1,25 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass
 class AppSettings:
-    """Process-wide user preferences. Currently mutated directly (no
-    settings UI yet); a future Settings menu should just read/write the
-    fields on the shared `settings` instance below."""
+    """Process-wide user preferences."""
 
-    cut_and_paste_at_zero_crossings: bool = True
+    cut_and_paste_at_zero_crossings: bool = False
+
+    # Names of the plots every document shows
+    display_plan: list[str] = field(default_factory=lambda: ["waveform"])
+
+    # Names of the annotation tiers left out of every document
+    hidden_tiers: list[str] = field(default_factory=list)
+
+    # Names of the annotation tiers in the order they are shown, top to bottom.
+    # Tiers not named here come after them.
+    tier_order: list[str] = field(default_factory=list)
+
+    # The font family of the labels of each annotation tier, by tier name. A tier not
+    # named here uses the default font.
+    tier_fonts: dict[str, str] = field(default_factory=dict)
 
     enable_annotation = True
 

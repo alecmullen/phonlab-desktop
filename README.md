@@ -11,7 +11,14 @@ cd phonlab-desktop
 
 ## Environment Setup
 
-We recommend using conda or uv to set up the environment.
+We recommend using uv or conda to set up the environment.
+
+### uv
+```
+uv sync
+source .venv/bin/activate
+```
+  - *If on Windows*: replace `source .venv/bin/activate` with `.venv\Scripts\activate`
 
 ### conda
 
@@ -19,20 +26,13 @@ We recommend using conda or uv to set up the environment.
 conda env create -f environment.yml
 conda activate phonlab_desktop
 ```
-### uv
-```
-uv venv --python 3.12 .venv
-source .venv/bin/activate
-uv pip install -r requirements.txt
-```
-  - *If on Windows*: replace `source .venv/bin/activate` with `.venv\Scripts\activate`
 
 ### Without conda or uv
-Make sure python 3.12 is installed on your machine first (Use the [3.12.10 installer](https://www.python.org/downloads/release/python-31210/)).
+Make sure python 3.12 (>=3.12.10) is installed on your machine first (Use the [3.12.10 installer](https://www.python.org/downloads/release/python-31210/)).
 ```
 python3.12 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install .
 ```
   - *If on Windows*: replace `source .venv/bin/activate` with `.venv\Scripts\activate`
 
@@ -69,10 +69,35 @@ Audio can be edited by copy and paste. Select a chunk of audio to copy or cut it
  - **Up/Down Arrow Keys**: zoom
  - **Right/Left Arrow Keys**: pan
 
+ - #### Annotations
+    - **Click**: 
+      - Select label interval
+      - Select node
+    - **Right-click**:
+      - Edit label text
+    - **Delete/Backspace**:
+      - Delete selected node
+    - **Cmd + L**:
+      - Create interval label (when interval of time is selected and cursor hovering over tier)
+
  ### Context Menu
   - Over any Plot:
-    - **Resample**: open menu for resampling primary audio channel
     - **Set Mark**
     - **Remove Mark**
+    - **Zoom to Selection**
+    - **Deselect**
+    - **Recenter**: Recenter on selection or mark
+  - Audio Wave
+    - **Audio Info**
+    - **Scale**: Scale audio
+    - **Reverse**: Reverse Audio
+    - **Filter**: Apply filter to audio
+    - **Revert to Original**: Undo all changes (edits, resamples, filters)
+    - **Resample**: Open menu for resampling audio
   - Spectrogram
-    - **Spectrogram settings**: set sample rate, window size and step size for the spectrogram 
+    - **Spectrogram settings**: Open pectrogram settings
+    - **Track formants...**: Open settings to mark formant dots on spectrogram
+    - **Clear formants**
+  - Annotation
+    - **Create Label**: Create label on tier over selected time interval
+    - **Search in tier...**: Search text across label tier
