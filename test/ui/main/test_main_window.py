@@ -11,6 +11,8 @@ from PyQt6.QtWidgets import (
     QFileDialog,
     QMenu,
     QMessageBox,
+    QTabBar,
+    QToolButton,
     QWidget,
 )
 from pytestqt.qtbot import QtBot
@@ -3242,3 +3244,20 @@ def test_closed_spectral_slice_window_does_not_follow_tab_changes(
     add_document(main_window, "b.wav")
 
     assert window.view_model._document is None
+
+
+def test_closing_tabs_with_their_close_buttons_does_not_crash(main_window: MainWindow):
+    main_window.show()
+    for i in range(3):
+        load_signal(add_document(main_window, f"d{i}.wav"), np.zeros(2000), fs=1000)
+    QApplication.processEvents()
+
+    for _ in range(3):
+        bar = main_window.tab_widget.tabBar()
+        holder = bar.tabButton(0, QTabBar.ButtonPosition.LeftSide) or bar.tabButton(
+            0, QTabBar.ButtonPosition.RightSide
+        )
+        holder.findChild(QToolButton).click()
+        QApplication.processEvents()
+
+    assert main_window.tab_widget.count() == 0

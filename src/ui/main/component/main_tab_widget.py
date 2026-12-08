@@ -35,7 +35,10 @@ class MainTabWidget(QTabWidget):
     def apply_theme(self):
         self.setStyleSheet(None)
         # Palette may not be updated yet
-        QTimer.singleShot(0, lambda: self.setStyleSheet(MAIN_TAB_STYLESHEET))
+        QTimer.singleShot(0, self._apply_stylesheet)
+
+    def _apply_stylesheet(self):
+        self.setStyleSheet(MAIN_TAB_STYLESHEET)
 
     def tabInserted(self, index: int):
         super().tabInserted(index)
@@ -64,7 +67,7 @@ class MainTabWidget(QTabWidget):
         )
         layout.addWidget(button)
 
-        button.clicked.connect(lambda: self._request_close(holder))
+        button.clicked.connect(self._on_close_clicked)
         bar.setTabButton(index, side, holder)
 
     def _close_button_side(self, bar: QTabBar) -> QTabBar.ButtonPosition:
@@ -75,10 +78,14 @@ class MainTabWidget(QTabWidget):
                 return QTabBar.ButtonPosition.LeftSide
         return QTabBar.ButtonPosition.RightSide
 
-    def _request_close(self, holder: QWidget):
+    @pyqtSlot()
+    def _on_close_clicked(self):
+        """Ask to close the tab whose close button was clicked"""
+        button = self.sender()
         bar = self.tabBar()
-        if bar is None:
+        if button is None or bar is None:
             return
+        holder = button.parent()
         for index in range(self.count()):
             if holder in (
                 bar.tabButton(index, QTabBar.ButtonPosition.LeftSide),
