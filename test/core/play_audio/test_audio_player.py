@@ -111,6 +111,39 @@ def test_play_resets_state_and_emits_audio_queue(player: AudioPlayer):
     assert received[0][1] == 1000
 
 
+def test_play_sends_audio_to_device_at_scaled_rate(player: AudioPlayer):
+    received = []
+    player.audio_queue.connect(lambda data, fs: received.append(fs))
+
+    player.play(np.zeros(2000), 1000, start_time=0.0, speed=0.5)
+    player.play(np.zeros(2000), 1000, start_time=0.0, speed=2.0)
+
+    assert received == [500, 2000]
+
+
+def test_play_keeps_audio_length_on_audio_timeline(player: AudioPlayer):
+    player.play(np.zeros(2000), 1000, start_time=0.0, speed=0.5)
+
+    assert player._audio_length_time == pytest.approx(2.0)
+    assert player._speed == pytest.approx(0.5)
+
+
+def test_get_current_time_scales_elapsed_time_by_speed(
+    player: AudioPlayer, monkeypatch: pytest.MonkeyPatch
+):
+    player._start_time = 1.0
+    player._audible_start_time = 100.0
+    player._audio_length_time = 10.0
+    player._speed = 0.5
+    monkeypatch.setattr(audio_player_module.time, "monotonic", lambda: 104.0)
+
+    assert player._get_current_time() == pytest.approx(3.0)
+
+    player._speed = 2.0
+
+    assert player._get_current_time() == pytest.approx(9.0)
+
+
 # --------------------------- polling ---------------------------
 
 

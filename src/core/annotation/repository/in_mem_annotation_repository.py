@@ -1,12 +1,17 @@
 from dataclasses import replace
+from typing import Any
 
 from core.annotation.entity.annotation import (
     Annotation,
     AnnotationLabel,
     AnnotationType,
-    get_matching_node,
 )
+from core.annotation.entity.tier_label import TierLabel
+from core.annotation.nodes import get_matching_node
 from core.annotation.repository.annotation_repository import AnnotationRepository
+from core.import_metadata.entity.metadata import MetadataColumn, MetadataTarget
+from core.inspect_database.entity.table_data import TableData
+from core.project.entity.recording import Recording, RecordingUpsertResult
 
 
 class InMemAnnotationRepository(AnnotationRepository):
@@ -18,6 +23,12 @@ class InMemAnnotationRepository(AnnotationRepository):
         self.filenames: dict[int, str] = {}
         self.nodes: dict[int, dict[int, float]] = {}
         self.types: dict[int, list[AnnotationType]] = {}
+        self.recordings: dict[int, Recording] = {}
+        self.talkers: set[str] = set()
+        self.words: dict[str, dict[str, Any]] = {}
+        self.metadata: dict[MetadataTarget, dict[str, dict[str, Any]]] = {
+            target: {} for target in MetadataTarget
+        }
         self._next_type_id = 0
         self._next_label_id = 0
 
@@ -26,17 +37,40 @@ class InMemAnnotationRepository(AnnotationRepository):
             raise ValueError(
                 "Annotation for this file already exists in project database"
             )
-        id = len(self.filenames)
+        id = max(self.filenames, default=-1) + 1
         self.filenames[id] = file_stem
         self.nodes[id] = {}
         self.types[id] = []
         return id
 
+    def reset(self) -> str | None:
+        self.filenames.clear()
+        self.nodes.clear()
+        self.types.clear()
+        return None
+
+    def close(self) -> None:
+        pass
+
+    def clear_annotation(self, annotation_id: int) -> None:
+        self.nodes[annotation_id] = {}
+        self.types[annotation_id] = []
+
+    def create_annotations_if_missing(self, file_stems: list[str]) -> None:
+        for file_stem in file_stems:
+            if file_stem not in self.filenames.values():
+                self.create_annotation(file_stem)
+
     def create_node(
         self, annotation_id: int, time: float, same_threshold: float
     ) -> tuple[int, float]:
         existing = self.nodes[annotation_id]
-        node_ids, node_times = zip(*sorted(existing.items(), key=lambda item: item[1]))
+        if len(existing) > 0:
+            node_ids, node_times = zip(
+                *sorted(existing.items(), key=lambda item: item[1])
+            )
+        else:
+            node_ids, node_times = (), ()
 
         match = get_matching_node(
             list(node_times), time, same_threshold, list(node_ids)
@@ -87,6 +121,10 @@ class InMemAnnotationRepository(AnnotationRepository):
         if id not in self.filenames:
             raise ValueError("Annotation with that id does not exist in database")
         return Annotation(dict(self.nodes[id]), list(self.types[id]), id)
+
+    def list_type_names(self) -> list[str]:
+        names = {type.type for types in self.types.values() for type in types}
+        return sorted(names, key=lambda name: (name.casefold(), name))
 
     def find_annotation_by_file_stem(self, file_stem: str) -> Annotation | None:
         for id, stem in self.filenames.items():
@@ -159,3 +197,120 @@ class InMemAnnotationRepository(AnnotationRepository):
                         type, labels=[l for l in type.labels if l.id != label.id]
                     )
                     return
+
+    def find_labels_by_tier_name(
+        self, tier_name: str, file_stem: str | None = None
+    ) -> list[TierLabel]:
+        found = []
+        for annotation_id, stem in self.filenames.items():
+            if file_stem is not None and stem != file_stem:
+                continue
+            nodes = self.nodes[annotation_id]
+            for type in self.types[annotation_id]:
+                if type.type != tier_name:
+                    continue
+                for label in type.labels:
+                    found.append(
+                        TierLabel(
+                            stem,
+                            type.type,
+                            label,
+                            nodes[label.s_node],
+                            nodes[label.e_node],
+                        )
+                    )
+        return found
+
+    def upsert_recordings(
+        self, recordings: list[Recording], remove_others: bool = True
+    ) -> RecordingUpsertResult:
+        created = updated = removed = 0
+        ids_by_stem = {stem: id for id, stem in self.filenames.items()}
+        for recording in recordings:
+            id = ids_by_stem.get(recording.file_stem)
+            if id is None:
+                id = self.create_annotation(recording.file_stem)
+                created += 1
+            else:
+                updated += 1
+            self.recordings[id] = recording
+            self.talkers.update(recording.talkers)
+            self.talkers.update(recording.channel_talkers.values())
+
+        wanted = {recording.file_stem for recording in recordings}
+        for id, stem in list(self.filenames.items()):
+            if (
+                remove_others
+                and stem not in wanted
+                and not self.types[id]
+                and not self.nodes[id]
+            ):
+                del self.filenames[id]
+                del self.nodes[id]
+                del self.types[id]
+                self.recordings.pop(id, None)
+                removed += 1
+        return RecordingUpsertResult(created, updated, removed)
+
+    def list_recordings(self) -> list[Recording]:
+        return sorted(self.recordings.values(), key=lambda r: r.file_stem)
+
+    def list_talkers(self) -> list[str]:
+        return sorted(self.talkers)
+
+    def builtin_columns(self, target: MetadataTarget) -> list[str]:
+        if target == MetadataTarget.TALKER:
+            return ["id", "name"]
+        return [
+            "id",
+            "file_stem",
+            "audio_file",
+            "annotation_file",
+            "data_files",
+            "fields",
+        ]
+
+    def add_metadata(
+        self,
+        target: MetadataTarget,
+        columns: list[MetadataColumn],
+        values: dict[str, dict[str, Any]],
+    ) -> int:
+        keys = (
+            self.talkers
+            if target == MetadataTarget.TALKER
+            else set(self.filenames.values())
+        )
+        updated = 0
+        for key, row in values.items():
+            if key not in keys:
+                continue
+            stored = self.metadata[target].setdefault(key, {})
+            for column in columns:
+                stored[column.name] = row.get(column.name)
+            updated += 1
+        return updated
+
+    def read_metadata(self, target: MetadataTarget) -> dict[str, dict[str, Any]]:
+        return {key: dict(row) for key, row in self.metadata[target].items()}
+
+    def tier_label_counts(self, tier_name: str) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for types in self.types.values():
+            for type in types:
+                if type.type == tier_name:
+                    for label in type.labels:
+                        counts[label.label] = counts.get(label.label, 0) + 1
+        return counts
+
+    def replace_words(
+        self, columns: list[MetadataColumn], rows: list[tuple[str, dict[str, Any]]]
+    ) -> int:
+        self.words = dict(rows)
+        return len(rows)
+
+    def list_tables(self) -> list[str]:
+        raise NotImplementedError("Tables are only kept in a project database")
+
+    def read_table(self, name: str, limit: int) -> TableData:
+        raise NotImplementedError("Tables are only kept in a project database")

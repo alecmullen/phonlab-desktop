@@ -16,7 +16,6 @@ class AudioPlayer(QObject):
     audio_queue = pyqtSignal(object, int)
 
     PLAYBACK_POLL_MS = 33
-    STOP_TIMEOUT_S = 2.0
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -24,6 +23,7 @@ class AudioPlayer(QObject):
         self._start_time = 0.0
         self._audible_start_time: float | None = None
         self._audio_length_time = 0.0
+        self._speed = 1.0
         self._latency = 0.0
 
         self._audio_thread = QThread()
@@ -49,19 +49,36 @@ class AudioPlayer(QObject):
         if self._audible_start_time is None:
             current_time = 0.0
         else:
-            current_time = max(0.0, time.monotonic() - self._audible_start_time)
-            current_time = min(current_time, self._audio_length_time)
+            elapsed = max(0.0, time.monotonic() - self._audible_start_time)
+            # Wall-clock time passes `speed` times slower/faster than the
+            # audio's own timeline.
+            current_time = min(elapsed * self._speed, self._audio_length_time)
         return current_time + self._start_time
 
-    def play(self, audio_data: np.ndarray, fs: int, start_time: float):
-        """Play audio using whatever the current default output device is."""
+    def play(
+        self,
+        audio_data: np.ndarray,
+        fs: int,
+        start_time: float,
+        speed: float = 1.0,
+    ):
+        """Play audio using whatever the current default output device is.
+
+        `speed` scales the rate the samples are sent to the device (1.0 is
+        normal, 0.5 is half speed, 2.0 is double), so pitch shifts with it.
+        `start_time` and the polled position stay on the audio's own timeline.
+        """
         self.stop()
+
+        playback_fs = max(1, round(fs * speed))
 
         self._start_time = start_time
         self._audible_start_time = None
         self._audio_length_time = len(audio_data) / fs
+        # Use the rate actually sent to the device, which is rounded to an int
+        self._speed = playback_fs / fs
 
-        self.audio_queue.emit(audio_data, fs)
+        self.audio_queue.emit(audio_data, playback_fs)
 
     @pyqtSlot()
     def _poll_playback(self):

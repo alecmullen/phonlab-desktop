@@ -1,6 +1,7 @@
 from PyQt6.QtCore import pyqtSlot
 
 from ui.base.view_model import ViewModel
+from ui.spectral_slice.state.spectral_slice_action import SpectralSliceAction
 from ui.waveform.state.audio_wave_action import (
     AudioFilterAction,
     AudioInfoAction,
@@ -8,11 +9,13 @@ from ui.waveform.state.audio_wave_action import (
     AudioReverseAction,
     AudioRevertToOriginalAction,
     AudioScaleAction,
+    PlaybackSpeedAction,
 )
 from ui.waveform.state.audio_wave_range_state import AudioWaveScaleState
 from ui.waveform.state.audio_wave_state import AudioWaveState
 from ui.waveform.state.channel_active_state import ChannelActiveState
 from ui.waveform.state.delete_channel_state import DeleteChannelState
+from ui.waveform.state.playback_speed_state import PlaybackSpeedState
 
 
 class AudioWaveViewModel(ViewModel):
@@ -22,6 +25,7 @@ class AudioWaveViewModel(ViewModel):
         self.audio_wave_scale_state = AudioWaveScaleState()
         self.audio_wave_state = AudioWaveState()
         self.channel_active_state = ChannelActiveState()
+        self.playback_speed_state = PlaybackSpeedState()
 
     def update_wave_y_range(self, delta: float):
         if delta < 0:
@@ -59,6 +63,10 @@ class AudioWaveViewModel(ViewModel):
         self.state_changed.emit(AudioInfoAction())
 
     @pyqtSlot()
+    def open_spectral_slice(self):
+        self.state_changed.emit(SpectralSliceAction())
+
+    @pyqtSlot()
     def revert_to_original(self):
         self.state_changed.emit(AudioRevertToOriginalAction())
 
@@ -72,3 +80,12 @@ class AudioWaveViewModel(ViewModel):
     def toggle_active(self, is_active: bool):
         self.channel_active_state = ChannelActiveState(self.channel_idx, is_active)
         self.state_changed.emit(self.channel_active_state)
+
+    def select_playback_speed(self, speed: float):
+        """The user picked a speed from the menu; the document applies it."""
+        self.state_changed.emit(PlaybackSpeedAction(speed))
+
+    def set_playback_speed(self, speed: float):
+        """The document's current speed, so the menu can show it checked."""
+        self.playback_speed_state = PlaybackSpeedState(speed)
+        self.state_changed.emit(self.playback_speed_state)

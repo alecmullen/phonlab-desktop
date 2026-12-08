@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 from pytestqt.qtbot import QtBot
 
+from res.constants import PLAYBACK_SPEEDS
 from ui.base.state import State
 from ui.waveform.audio_wave_plot import ACTIVE_PEN, INACTIVE_PEN, AudioWavePlot
 from ui.waveform.audio_wave_view_model import AudioWaveViewModel
@@ -9,6 +10,7 @@ from ui.waveform.component.delete_channel_dialog import DeleteChannelDialog
 from ui.waveform.state.audio_wave_range_state import AudioWaveScaleState
 from ui.waveform.state.audio_wave_state import AudioWaveState
 from ui.waveform.state.channel_active_state import ChannelActiveState
+from ui.waveform.state.playback_speed_state import PlaybackSpeedState
 
 
 def make_wave_state(**overrides: object) -> AudioWaveState:
@@ -245,6 +247,37 @@ def test_toggling_checkbox_forwards_to_view_model(
     assert calls == [False, True]
 
 
+def test_showing_the_active_state_does_not_report_a_toggle(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+):
+    # Only a click on the checkbox is a toggle; drawing the state is not
+    view_model = AudioWaveViewModel()
+    view_model.audio_wave_state = make_wave_state()
+    view_model.channel_active_state = ChannelActiveState(is_active=False)
+    calls = []
+    monkeypatch.setattr(view_model, "toggle_active", lambda a: calls.append(a))
+    plot = AudioWavePlot(view_model, show_active_checkbox=True)
+
+    plot.on_state_change(ChannelActiveState(is_active=True))
+    plot.on_state_change(ChannelActiveState(is_active=False))
+
+    assert plot.active_checkbox.isChecked() is False
+    assert calls == []
+
+
+def test_building_a_plot_for_an_active_channel_does_not_report_a_toggle(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+):
+    view_model = AudioWaveViewModel()
+    view_model.audio_wave_state = make_wave_state()
+    states = []
+    view_model.subscribe(states.append)
+
+    AudioWavePlot(view_model, show_active_checkbox=True)
+
+    assert states == []
+
+
 def test_channel_active_state_updates_checkbox_and_pen(qtbot: QtBot):
     view_model = AudioWaveViewModel()
     view_model.audio_wave_state = make_wave_state()
@@ -328,3 +361,63 @@ def test_delete_button_click_asks_for_confirmation(
 
     plot.delete_button.click()
     qtbot.waitUntil(lambda: asked == [True])
+
+
+def checked_speeds(plot: AudioWavePlot) -> list[float]:
+    return [s for s, a in plot.playback_speed_actions.items() if a.isChecked()]
+
+
+def test_playback_speed_menu_lists_speeds_with_normal_checked(qtbot: QtBot):
+    plot = AudioWavePlot(AudioWaveViewModel())
+
+    assert list(plot.playback_speed_actions) == list(PLAYBACK_SPEEDS)
+    assert checked_speeds(plot) == [1.0]
+
+
+def test_choosing_a_playback_speed_forwards_to_view_model(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+):
+    view_model = AudioWaveViewModel()
+    plot = AudioWavePlot(view_model)
+    calls: list[float] = []
+    monkeypatch.setattr(view_model, "select_playback_speed", calls.append)
+
+    plot.playback_speed_actions[0.5].trigger()
+
+    assert calls == [0.5]
+
+
+def test_playback_speed_state_updates_checked_action(qtbot: QtBot):
+    plot = AudioWavePlot(AudioWaveViewModel())
+
+    plot.on_state_change(PlaybackSpeedState(2.0))
+
+    assert checked_speeds(plot) == [2.0]
+
+
+def test_new_plot_shows_view_model_playback_speed_checked(qtbot: QtBot):
+    view_model = AudioWaveViewModel()
+    view_model.playback_speed_state = PlaybackSpeedState(0.75)
+
+    plot = AudioWavePlot(view_model)
+
+    assert checked_speeds(plot) == [0.75]
+
+
+def test_spectral_slice_action_asks_the_view_model_to_open_the_window(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+):
+    view_model = AudioWaveViewModel()
+    calls = []
+    monkeypatch.setattr(view_model, "open_spectral_slice", lambda: calls.append(True))
+    plot = AudioWavePlot(view_model)
+
+    plot.spectral_slice_action.trigger()
+
+    assert calls == [True]
+
+
+def test_spectral_slice_action_is_in_the_context_menu(qtbot: QtBot):
+    plot = AudioWavePlot(AudioWaveViewModel())
+
+    assert plot.spectral_slice_action in plot.getViewBox().menu.actions()
