@@ -66,6 +66,7 @@ from ui.main.component.add_to_project_dialog import (
 )
 from ui.main.component.open_audio_dialog import OpenAudioDialog
 from ui.main.component.open_path_dialog import OpenPathDialog
+from ui.main.component.recording_list import RECORDING_LIST_MIN_WIDTH
 from ui.main.component.save_audio_dialog import SaveOptions
 from ui.main.main_view_model import MainViewModel
 from ui.main.main_window import MainWindow
@@ -3261,3 +3262,136 @@ def test_closing_tabs_with_their_close_buttons_does_not_crash(main_window: MainW
         QApplication.processEvents()
 
     assert main_window.tab_widget.count() == 0
+
+
+# --------------------------- recording list ---------------------------
+
+
+def stub_project_recordings(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, *stems: str
+):
+    monkeypatch.setattr(
+        main_window.view_model,
+        "project_files",
+        lambda: [OpenableFile(stem, f"/p/{stem}.wav", None, ()) for stem in stems],
+    )
+
+
+def test_the_recording_list_is_hidden_without_a_project(main_window: MainWindow):
+    main_window.show()
+    main_window.refresh_recordings()
+
+    assert not main_window.recording_list.isVisible()
+    assert not main_window.show_recordings_action.isEnabled()
+
+
+def test_the_recording_list_shows_the_recordings_of_the_open_project(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    stub_project_recordings(main_window, monkeypatch, "a", "b")
+    main_window.show()
+    main_window.view_model.set_dir_path(str(tmp_path))
+
+    main_window.refresh_recordings()
+
+    assert main_window.recording_list.isVisible()
+    assert main_window.recording_list.recordings() == ["a", "b"]
+    assert main_window.show_recordings_action.isEnabled()
+
+
+def test_the_view_menu_shows_and_hides_the_recording_list(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    stub_project_recordings(main_window, monkeypatch, "a")
+    main_window.show()
+    main_window.view_model.set_dir_path(str(tmp_path))
+    main_window.refresh_recordings()
+
+    main_window.show_recordings_action.trigger()
+    assert not main_window.recording_list.isVisible()
+
+    main_window.show_recordings_action.trigger()
+    assert main_window.recording_list.isVisible()
+
+
+def test_the_recording_list_goes_when_the_project_closes(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    stub_project_recordings(main_window, monkeypatch, "a")
+    main_window.show()
+    main_window.view_model.set_dir_path(str(tmp_path))
+    main_window.refresh_recordings()
+
+    main_window.close_project()
+
+    assert not main_window.recording_list.isVisible()
+    assert main_window.recording_list.recordings() == []
+
+
+def test_clicking_a_recording_shows_its_tab_if_it_is_open(
+    main_window: MainWindow, tmp_path: Path
+):
+    first = add_project_document(main_window, tmp_path, "a")
+    add_project_document(main_window, tmp_path, "b")
+
+    main_window.open_recording("a")
+
+    assert main_window.tab_widget.currentWidget() is first
+
+
+def test_clicking_a_recording_opens_it_if_it_is_not_open(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    audio = tmp_path / "a.wav"
+    audio.touch()
+    stub_project_recordings(main_window, monkeypatch, "a")
+    monkeypatch.setattr(
+        main_window.view_model,
+        "project_files",
+        lambda: [OpenableFile("a", str(audio), "a.TextGrid", ())],
+    )
+    main_window.view_model.set_dir_path(str(tmp_path))
+    opened = []
+    monkeypatch.setattr(
+        main_window,
+        "open_files",
+        lambda files, dir_path: opened.append((files, dir_path)),
+    )
+
+    main_window.open_recording("a")
+
+    # The annotation is in the project database, so no TextGrid is given
+    assert opened == [([OpenableFile("a", str(audio), None, ())], str(tmp_path))]
+
+
+def test_the_recording_list_marks_the_recording_of_the_current_tab(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    stub_project_recordings(main_window, monkeypatch, "a", "b")
+    add_project_document(main_window, tmp_path, "a")
+    add_project_document(main_window, tmp_path, "b")
+    main_window.refresh_recordings()
+
+    main_window.tab_widget.setCurrentIndex(0)
+
+    assert main_window.recording_list.selected_recording() == "a"
+
+
+def test_showing_the_recording_list_again_restores_a_usable_width(
+    main_window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    stub_project_recordings(main_window, monkeypatch, "a")
+    main_window.resize(900, 600)
+    main_window.show()
+    main_window.view_model.set_dir_path(str(tmp_path))
+    main_window.refresh_recordings()
+
+    # Dragged shut, so that it is hidden with no width
+    main_window.splitter.setSizes([0, 900])
+    main_window.show_recordings_action.setChecked(False)
+    main_window.splitter.setSizes([0, 900])
+
+    main_window.show_recordings_action.trigger()
+
+    assert main_window.recording_list.isVisible()
+    assert main_window.splitter.sizes()[0] >= RECORDING_LIST_MIN_WIDTH
