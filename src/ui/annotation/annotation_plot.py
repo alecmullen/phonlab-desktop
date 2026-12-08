@@ -102,6 +102,17 @@ class AnnotationPlot(DocumentPlot):
         self.addAction(self.search_tier_action)
         self.getViewBox().menu.addAction(self.search_tier_action)
 
+        self.add_tiers_action = ContextMenuHintAction(
+            self.tr("Add Tiers..."),
+            parent=self,
+        )
+        self.add_tiers_action.triggered.connect(
+            self.view_model.trigger_add_tiers_dialog
+        )
+
+        self.addAction(self.add_tiers_action)
+        self.getViewBox().menu.addAction(self.add_tiers_action)
+
         self.arrange_tiers_action = ContextMenuHintAction(
             self.tr("Show and Order Tiers..."),
             parent=self,

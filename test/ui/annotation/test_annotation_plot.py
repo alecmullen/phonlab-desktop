@@ -920,6 +920,18 @@ def test_search_action_is_in_context_menu(qtbot: QtBot):
     assert plot.search_tier_action in plot.getViewBox().menu.actions()
 
 
+def test_add_tiers_action_is_in_context_menu_and_asks_for_it(qtbot: QtBot):
+    view_model = make_annotation_view_model()
+    asked = []
+    view_model.trigger_add_tiers_dialog = lambda: asked.append(True)  # type: ignore[method-assign]
+    plot = AnnotationPlot(view_model)
+
+    assert plot.add_tiers_action in plot.getViewBox().menu.actions()
+    plot.add_tiers_action.trigger()
+
+    assert asked == [True]
+
+
 def test_arrange_tiers_action_is_in_context_menu_and_asks_for_it(qtbot: QtBot):
     view_model = make_annotation_view_model()
     plot = AnnotationPlot(view_model)
