@@ -1,4 +1,5 @@
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QTimer, pyqtSlot
+from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import (
     QHBoxLayout,
     QStyle,
@@ -24,7 +25,17 @@ class MainTabWidget(QTabWidget):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setDocumentMode(True)
-        self.setStyleSheet(MAIN_TAB_STYLESHEET)
+        self.apply_theme()
+
+        hints = QGuiApplication.styleHints()
+        if hints is not None:
+            hints.colorSchemeChanged.connect(self.apply_theme)
+
+    @pyqtSlot()
+    def apply_theme(self):
+        self.setStyleSheet(None)
+        # Palette may not be updated yet
+        QTimer.singleShot(0, lambda: self.setStyleSheet(MAIN_TAB_STYLESHEET))
 
     def tabInserted(self, index: int):
         super().tabInserted(index)
