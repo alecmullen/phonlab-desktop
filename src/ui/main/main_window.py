@@ -2,7 +2,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from PyQt6.QtCore import QSize, Qt, pyqtSlot
-from PyQt6.QtGui import QAction, QCloseEvent, QIcon, QKeyEvent, QKeySequence
+from PyQt6.QtGui import QAction, QCloseEvent, QFont, QIcon, QKeyEvent, QKeySequence
 from PyQt6.QtWidgets import (
     QApplication,
     QDialog,
@@ -11,7 +11,6 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QProgressDialog,
     QSizePolicy,
-    QTabWidget,
     QToolBar,
     QWidget,
 )
@@ -53,6 +52,7 @@ from ui.main.component.add_to_project_dialog import (
     WORDS,
     AddToProjectDialog,
 )
+from ui.main.component.main_tab_widget import MainTabWidget
 from ui.main.component.open_audio_dialog import DEFAULT_SAMPLE_RATE, OpenAudioDialog
 from ui.main.component.open_path_dialog import OpenPathDialog
 from ui.main.component.open_with_annotation_dialog import ask_open_with_annotation
@@ -100,8 +100,7 @@ class MainWindow(QMainWindow):
         self.tier_search_dir_path: str | None = None
 
         # Create tab widget
-        self.tab_widget = QTabWidget()
-        self.tab_widget.setTabsClosable(True)
+        self.tab_widget = MainTabWidget()
         self.tab_widget.tabCloseRequested.connect(self.close_tab)
         self.tab_widget.currentChanged.connect(self.on_tab_changed)
         self.setCentralWidget(self.tab_widget)
@@ -368,7 +367,9 @@ class MainWindow(QMainWindow):
         """Create application toolbar"""
         toolbar = QToolBar("Main ToolBar")
         self.addToolBar(toolbar)
-        toolbar.setIconSize(QSize(16, 16))
+        toolbar.setIconSize(QSize(18, 18))
+        toolbar_font = QFont("Arial", 13)
+        toolbar.setFont(toolbar_font)
 
         toolbar.addAction(self.open_action)
         toolbar.addSeparator()
