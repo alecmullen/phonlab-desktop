@@ -6,7 +6,7 @@ QTabWidget::pane {
     border-top: 1px solid palette(mid);
 }
 QTabBar {
-    font-size: 12px;
+    font-size: 13px;
 }
 QTabBar::tab {
     padding: 8px 30px 8px 18px;
