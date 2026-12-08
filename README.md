@@ -71,10 +71,12 @@ Audio can be edited by copy and paste. Select a chunk of audio to copy or cut it
 
  - #### Annotations
     - **Click**: 
-      - Select label interval
+      - Edit label text
       - Select node
     - **Right-click**:
       - Edit label text
+    - **Shift + Click**:
+      - Play label's audio
     - **Delete/Backspace**:
       - Delete selected node
     - **Cmd + L**:
@@ -95,9 +97,13 @@ Audio can be edited by copy and paste. Select a chunk of audio to copy or cut it
     - **Revert to Original**: Undo all changes (edits, resamples, filters)
     - **Resample**: Open menu for resampling audio
   - Spectrogram
-    - **Spectrogram settings**: Open pectrogram settings
+    - **Spectrogram settings**: Open spectrogram settings
+    - **Spectral slice window**: Open spectral slice window
     - **Track formants...**: Open settings to mark formant dots on spectrogram
     - **Clear formants**
   - Annotation
     - **Create Label**: Create label on tier over selected time interval
+    - **Split Label**: Create node splitting label in two
     - **Search in tier...**: Search text across label tier
+    - **Add Tiers...**: Add new tiers
+    - **Show and Order Tiers...**: View and edit tier display ordering
