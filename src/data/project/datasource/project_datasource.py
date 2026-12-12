@@ -2,10 +2,10 @@ from sqlalchemy import Select, func, inspect, select
 from sqlalchemy.orm import aliased
 
 from core.read_project.entity.project_table import TableColumn, TableRows
-from data.annotation.entity.annotation import AnnotationEntity
 from data.annotation.entity.annotation_label import AnnotationLabelEntity
 from data.annotation.entity.annotation_node import AnnotationNodeEntity
 from data.annotation.entity.annotation_type import AnnotationTypeEntity
+from data.annotation.entity.recording import RecordingEntity
 from data.annotation.entity.recording_talker import RecordingTalkerEntity
 from data.annotation.entity.talker import TalkerEntity
 from data.base.base_entity import BaseEntity
@@ -66,13 +66,13 @@ class ProjectDataSource(DataSource):
     def recording_talkers(self) -> TableRows:
         return self._rows(
             select(
-                AnnotationEntity.file_stem.label("recording"),
+                RecordingEntity.file_stem.label("recording"),
                 TalkerEntity.name.label("talker"),
             )
             .select_from(RecordingTalkerEntity)
             .join(
-                AnnotationEntity,
-                AnnotationEntity.id == RecordingTalkerEntity.recording_id,
+                RecordingEntity,
+                RecordingEntity.id == RecordingTalkerEntity.recording_id,
             )
             .join(TalkerEntity, TalkerEntity.id == RecordingTalkerEntity.talker_id)
             .order_by(RecordingTalkerEntity.id)
@@ -81,15 +81,15 @@ class ProjectDataSource(DataSource):
     def tiers(self) -> TableRows:
         return self._rows(
             select(
-                AnnotationEntity.file_stem.label("recording"),
+                RecordingEntity.file_stem.label("recording"),
                 AnnotationTypeEntity.name.label("tier"),
                 TalkerEntity.name.label("talker"),
                 func.count(AnnotationLabelEntity.id).label("n_labels"),
             )
             .select_from(AnnotationTypeEntity)
             .join(
-                AnnotationEntity,
-                AnnotationEntity.id == AnnotationTypeEntity.annotation_id,
+                RecordingEntity,
+                RecordingEntity.id == AnnotationTypeEntity.annotation_id,
             )
             .outerjoin(TalkerEntity, TalkerEntity.id == AnnotationTypeEntity.talker_id)
             .outerjoin(
@@ -98,12 +98,12 @@ class ProjectDataSource(DataSource):
             )
             .group_by(
                 AnnotationTypeEntity.id,
-                AnnotationEntity.id,
-                AnnotationEntity.file_stem,
+                RecordingEntity.id,
+                RecordingEntity.file_stem,
                 AnnotationTypeEntity.name,
                 TalkerEntity.name,
             )
-            .order_by(AnnotationEntity.id, AnnotationTypeEntity.id)
+            .order_by(RecordingEntity.id, AnnotationTypeEntity.id)
         )
 
     def labels(
@@ -116,7 +116,7 @@ class ProjectDataSource(DataSource):
         end = aliased(AnnotationNodeEntity)
         statement = (
             select(
-                AnnotationEntity.file_stem.label("recording"),
+                RecordingEntity.file_stem.label("recording"),
                 AnnotationTypeEntity.name.label("tier"),
                 TalkerEntity.name.label("talker"),
                 start.time.label("t1"),
@@ -129,20 +129,18 @@ class ProjectDataSource(DataSource):
                 AnnotationTypeEntity.id == AnnotationLabelEntity.annotation_type_id,
             )
             .join(
-                AnnotationEntity,
-                AnnotationEntity.id == AnnotationTypeEntity.annotation_id,
+                RecordingEntity,
+                RecordingEntity.id == AnnotationTypeEntity.annotation_id,
             )
             .join(start, start.id == AnnotationLabelEntity.start_node_id)
             .join(end, end.id == AnnotationLabelEntity.end_node_id)
             .outerjoin(TalkerEntity, TalkerEntity.id == AnnotationTypeEntity.talker_id)
-            .order_by(
-                AnnotationEntity.id, AnnotationTypeEntity.id, start.time, end.time
-            )
+            .order_by(RecordingEntity.id, AnnotationTypeEntity.id, start.time, end.time)
         )
         if tiers is not None:
             statement = statement.where(AnnotationTypeEntity.name.in_(tiers))
         if recordings is not None:
-            statement = statement.where(AnnotationEntity.file_stem.in_(recordings))
+            statement = statement.where(RecordingEntity.file_stem.in_(recordings))
         if talkers is not None:
             statement = statement.where(TalkerEntity.name.in_(talkers))
         return self._rows(statement)

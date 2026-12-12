@@ -7,13 +7,14 @@ from core.annotation.entity.annotation import (
 )
 from core.annotation.entity.tier_label import TierLabel
 from core.project.entity.recording import Recording
-from data.annotation.entity.annotation import AnnotationEntity
 from data.annotation.entity.annotation_label import AnnotationLabelEntity
 from data.annotation.entity.annotation_type import AnnotationTypeEntity
+from data.annotation.entity.recording import RecordingEntity
 from data.annotation.entity.recording_channel import RecordingChannelEntity
+from data.annotation.entity.talker import TalkerEntity
 
 
-def entity_to_annotation(entity: AnnotationEntity) -> Annotation:
+def entity_to_annotation(entity: RecordingEntity) -> Annotation:
     return Annotation(
         {node_entity.id: node_entity.time for node_entity in entity.nodes},
         [entity_to_type(type_entity) for type_entity in entity.types],
@@ -59,7 +60,7 @@ def row_to_tier_label(row: Row) -> TierLabel:
 
 
 def entity_to_recording(
-    entity: AnnotationEntity, channels: list[RecordingChannelEntity]
+    entity: RecordingEntity, channels: list[RecordingChannelEntity]
 ) -> Recording:
     """The recording an annotation row describes, given its channel rows. The links
     to talkers have to be loaded"""
@@ -80,7 +81,29 @@ def entity_to_recording(
     )
 
 
-def set_recording_columns(entity: AnnotationEntity, recording: Recording):
+def recording_to_entity(recording: Recording) -> RecordingEntity:
+    return RecordingEntity(
+        file_stem=recording.file_stem,
+        audio_file=recording.audio_file,
+        annotation_file=recording.annotation_file,
+        channel_files=[
+            RecordingChannelEntity(
+                channel=channel,
+                audio_file=path,
+                talker=TalkerEntity(name=recording.channel_talkers[channel]),
+            )
+            for channel, path in recording.channel_files.items()
+        ],
+        data_files=recording.data_files,
+        video_file=recording.video_file,
+        media_offset=recording.media_offset,
+        target_talker=recording.target_talker,
+        talkers=[TalkerEntity(name=name) for name in recording.talkers],
+        fields=recording.fields,
+    )
+
+
+def set_recording_columns(entity: RecordingEntity, recording: Recording):
     entity.audio_file = recording.audio_file
     entity.annotation_file = recording.annotation_file
     entity.data_files = dict(recording.data_files)

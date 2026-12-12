@@ -13,13 +13,14 @@ from core.import_metadata.entity.metadata import MetadataColumn, MetadataTarget
 from core.inspect_database.entity.table_data import TableData
 from core.project.entity.recording import Recording, RecordingUpsertResult
 from data.annotation.datasource.annotation_datasource import AnnotationDataSource
-from data.annotation.entity.annotation import AnnotationEntity
+from data.annotation.entity.recording import RecordingEntity
 from data.annotation.entity.annotation_node import AnnotationNodeEntity
 from data.annotation.mapping.annotation_mapping import (
     entity_to_annotation,
     entity_to_label,
     entity_to_recording,
     label_to_entity,
+    recording_to_entity,
     row_to_tier_label,
     type_to_entity,
 )
@@ -37,7 +38,7 @@ class DataAnnotationRepository(AnnotationRepository):
             )
 
         return self.local_datasource.add_annotation(
-            AnnotationEntity(file_stem=file_stem)
+            RecordingEntity(file_stem=file_stem)
         )
 
     def create_annotations_if_missing(self, file_stems: list[str]) -> None:
@@ -153,7 +154,8 @@ class DataAnnotationRepository(AnnotationRepository):
     def upsert_recordings(
         self, recordings: list[Recording], remove_others: bool = True
     ) -> RecordingUpsertResult:
-        return self.local_datasource.upsert_recordings(recordings, remove_others)
+        entities = [recording_to_entity(recording) for recording in recordings]
+        return self.local_datasource.upsert_recordings(entities, remove_others)
 
     def list_recordings(self) -> list[Recording]:
         channels = self.local_datasource.list_channels()
