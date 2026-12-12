@@ -16,13 +16,11 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Session, aliased, selectinload
 
-from core.import_metadata.entity.metadata import MetadataColumn, MetadataTarget
-from core.inspect_database.entity.table_data import TableData
-from core.project.entity.recording import Recording, RecordingUpsertResult
-from data.annotation.entity.annotation import AnnotationEntity
+from core.project.entity.recording import RecordingUpsertResult
 from data.annotation.entity.annotation_label import AnnotationLabelEntity
 from data.annotation.entity.annotation_node import AnnotationNodeEntity
 from data.annotation.entity.annotation_type import AnnotationTypeEntity
+from data.annotation.entity.recording import RecordingEntity
 from data.annotation.entity.recording_channel import RecordingChannelEntity
 from data.annotation.entity.recording_talker import RecordingTalkerEntity
 from data.annotation.entity.talker import TalkerEntity
@@ -37,7 +35,7 @@ SAFE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 # what added information is about -> (table entity, column that identifies a row)
 METADATA_TABLES: dict[MetadataTarget, tuple[type[BaseEntity], str]] = {
-    MetadataTarget.RECORDING: (AnnotationEntity, "file_stem"),
+    MetadataTarget.RECORDING: (RecordingEntity, "file_stem"),
     MetadataTarget.TALKER: (TalkerEntity, "name"),
 }
 
@@ -73,14 +71,14 @@ def _added_columns(columns: list[MetadataColumn]) -> list[Column]:
 
 
 class AnnotationDataSource(DataSource):
-    def find_annotation_by_file_stem(self, file_stem: str) -> AnnotationEntity | None:
+    def find_annotation_by_file_stem(self, file_stem: str) -> RecordingEntity | None:
         with self.database.open_session() as session:
             stmt = (
-                select(AnnotationEntity)
-                .where(AnnotationEntity.file_stem == file_stem)
+                select(RecordingEntity)
+                .where(RecordingEntity.file_stem == file_stem)
                 .options(
-                    selectinload(AnnotationEntity.nodes),
-                    selectinload(AnnotationEntity.types).selectinload(
+                    selectinload(RecordingEntity.nodes),
+                    selectinload(RecordingEntity.types).selectinload(
                         AnnotationTypeEntity.labels
                     ),
                 )
@@ -98,7 +96,7 @@ class AnnotationDataSource(DataSource):
         end_node = aliased(AnnotationNodeEntity)
         stmt = (
             select(
-                AnnotationEntity.file_stem,
+                RecordingEntity.file_stem,
                 AnnotationTypeEntity.name,
                 AnnotationLabelEntity.id,
                 AnnotationLabelEntity.label_text,
@@ -109,7 +107,7 @@ class AnnotationDataSource(DataSource):
             )
             .join(
                 AnnotationTypeEntity,
-                AnnotationTypeEntity.annotation_id == AnnotationEntity.id,
+                AnnotationTypeEntity.annotation_id == RecordingEntity.id,
             )
             .join(
                 AnnotationLabelEntity,
@@ -120,19 +118,19 @@ class AnnotationDataSource(DataSource):
             .where(AnnotationTypeEntity.name == tier_name)
         )
         if file_stem is not None:
-            stmt = stmt.where(AnnotationEntity.file_stem == file_stem)
+            stmt = stmt.where(RecordingEntity.file_stem == file_stem)
 
         with self.database.open_session() as session:
             return list(session.execute(stmt).all())
 
-    def get_annotation_by_id(self, id: int) -> AnnotationEntity:
+    def get_annotation_by_id(self, id: int) -> RecordingEntity:
         with self.database.open_session() as session:
             stmt = (
-                select(AnnotationEntity)
-                .where(AnnotationEntity.id == id)
+                select(RecordingEntity)
+                .where(RecordingEntity.id == id)
                 .options(
-                    selectinload(AnnotationEntity.nodes),
-                    selectinload(AnnotationEntity.types).selectinload(
+                    selectinload(RecordingEntity.nodes),
+                    selectinload(RecordingEntity.types).selectinload(
                         AnnotationTypeEntity.labels
                     ),
                 )
@@ -144,7 +142,7 @@ class AnnotationDataSource(DataSource):
 
         return annotation
 
-    def add_annotation(self, annotation: AnnotationEntity) -> int:
+    def add_annotation(self, annotation: RecordingEntity) -> int:
         with self.database.open_session() as session:
             session.add(annotation)
             session.flush()
@@ -157,13 +155,13 @@ class AnnotationDataSource(DataSource):
         with self.database.open_session() as session:
             existing = set(
                 session.scalars(
-                    select(AnnotationEntity.file_stem).where(
-                        AnnotationEntity.file_stem.in_(file_stems)
+                    select(RecordingEntity.file_stem).where(
+                        RecordingEntity.file_stem.in_(file_stems)
                     )
                 )
             )
             session.add_all(
-                AnnotationEntity(file_stem=stem)
+                RecordingEntity(file_stem=stem)
                 for stem in dict.fromkeys(file_stems)
                 if stem not in existing
             )
@@ -177,7 +175,7 @@ class AnnotationDataSource(DataSource):
 
     def clear_annotation(self, annotation_id: int):
         with self.database.open_session() as session:
-            annotation = session.get(AnnotationEntity, annotation_id)
+            annotation = session.get(RecordingEntity, annotation_id)
             if annotation is None:
                 raise ValueError("Annotation with that id does not exist in database")
             annotation.types.clear()
@@ -327,13 +325,13 @@ class AnnotationDataSource(DataSource):
             session.delete(label)
             session.commit()
 
-    def list_recordings(self) -> list[AnnotationEntity]:
+    def list_recordings(self) -> list[RecordingEntity]:
         with self.database.open_session() as session:
             stmt = (
-                select(AnnotationEntity)
-                .order_by(AnnotationEntity.file_stem)
+                select(RecordingEntity)
+                .order_by(RecordingEntity.file_stem)
                 .options(
-                    selectinload(AnnotationEntity.talker_links).selectinload(
+                    selectinload(RecordingEntity.talker_links).selectinload(
                         RecordingTalkerEntity.talker
                     ),
                 )
@@ -361,8 +359,37 @@ class AnnotationDataSource(DataSource):
             RecordingChannelEntity.__tablename__
         )
 
+    def _upsert_talkers(self, session: Session, talkers: set[TalkerEntity]) -> set[TalkerEntity]:
+        names = [talker.name for talker in talkers]
+        existing = {
+            talker.name: talker
+            for talker in session.scalars(
+                select(TalkerEntity).where(TalkerEntity.name.in_(names))
+            )
+        }
+
+        new_talkers = {talker for talker in talkers if talker.name not in existing}
+        session.add_all(new_talkers)
+
+        return new_talkers | set(existing.values())
+
+    def upsert_channels(self, session: Session, channels: list[RecordingChannelEntity]):
+        if self._channels_content(channels) == self._channels_content(
+            entity.channel_files
+        ):
+            return
+
+        if entity.id is None:
+            session.flush()  # a recording that is new has no id yet
+        session.execute(
+            delete(RecordingChannelEntity).where(
+                RecordingChannelEntity.recording_id == entity.id
+            )
+        )
+        session.add_all(channel_entities)
+
     def upsert_recordings(
-        self, recordings: list[Recording], remove_others: bool = True
+        self, recordings: list[RecordingEntity], remove_others: bool = True
     ) -> RecordingUpsertResult:
         """Creates or updates the annotation row of every recording in one
         transaction. With remove_others, rows of other recordings that hold no
@@ -377,8 +404,8 @@ class AnnotationDataSource(DataSource):
             existing = {
                 entity.file_stem: entity
                 for entity in session.scalars(
-                    select(AnnotationEntity).options(
-                        selectinload(AnnotationEntity.talker_links).selectinload(
+                    select(RecordingEntity).options(
+                        selectinload(RecordingEntity.talkers).selectinload(
                             RecordingTalkerEntity.talker
                         )
                     )
@@ -389,29 +416,32 @@ class AnnotationDataSource(DataSource):
             talkers = {
                 talker.name: talker for talker in session.scalars(select(TalkerEntity))
             }
-            for name in sorted(
-                {
-                    name
-                    for r in recordings
-                    for name in [*r.talkers, *r.channel_talkers.values()]
-                }
-                - talkers.keys()
-            ):
-                talkers[name] = TalkerEntity(name=name)
-                session.add(talkers[name])
+
+            for talker in {
+                talker.talker
+                for r in recordings
+                for talker in r.talkers
+                if talker.talker.name not in talkers
+            }:
+                talkers[talker.name] = talker
+                session.add(talkers[talker.name])
 
             for recording in recordings:
                 entity = existing.get(recording.file_stem)
                 if entity is None:
-                    entity = AnnotationEntity(file_stem=recording.file_stem)
+                    entity = RecordingEntity(file_stem=recording.file_stem)
                     session.add(entity)
                     created += 1
                 else:
                     updated += 1
                 set_recording_columns(entity, recording)
 
-                self._set_links(session, entity, recording, talkers)
-                self._set_channels(session, entity, recording, talkers, channels)
+                linked_talkers = [
+                    talkers[link.talker.name] for link in recording.talkers
+                ]
+                self._set_talker_links(session, entity, linked_talkers)
+                channels = [channels[entity.id]]
+                self._set_channels(session, entity, channels)
 
             for file_stem, entity in existing.items():
                 if not remove_others or file_stem in wanted:
@@ -437,46 +467,52 @@ class AnnotationDataSource(DataSource):
             session.commit()
         return RecordingUpsertResult(created, updated, removed)
 
-    def _set_links(
+    def _set_talker_links(
         self,
         session: Session,
-        entity: AnnotationEntity,
-        recording: Recording,
-        talkers: dict[str, TalkerEntity],
+        entity: RecordingEntity,
+        talkers: list[TalkerEntity],
     ):
         """Make the talkers linked to a recording the ones it has. Links that are
         already right are left alone; otherwise the old ones are deleted before the
         new ones are added, as a link may come back unchanged"""
-        names = list(dict.fromkeys(recording.talkers))
+        names = {talker.name for talker in talkers}
 
-        if [link.talker.name for link in entity.talker_links] != names:
-            if entity.talker_links:
-                entity.talker_links.clear()
+        if {link.talker.name for link in entity.talkers} != names:
+            if entity.talkers:
+                entity.talkers.clear()
                 session.flush()
-            entity.talker_links = [
-                RecordingTalkerEntity(talker=talkers[name]) for name in names
+            entity.talkers = [
+                RecordingTalkerEntity(talker=talker) for talker in talkers
             ]
+
+    def _channels_content(
+        self, channel_entities: list[RecordingChannelEntity]
+    ) -> list[tuple[str, str, str]]:
+        """Get list decribing content of list of channel entities comparison for comparison"""
+        return sorted(
+            (
+                channel_entity.channel,
+                channel_entity.audio_file,
+                channel_entity.talker.name
+                if channel_entity.talker is not None
+                else None,
+            )
+            for channel_entity in channel_entities
+        )
 
     def _set_channels(
         self,
         session: Session,
-        entity: AnnotationEntity,
-        recording: Recording,
-        talkers: dict[str, TalkerEntity],
-        existing: dict[int, list[RecordingChannelEntity]],
+        entity: RecordingEntity,
+        channel_entities: list[RecordingChannelEntity],
     ):
         """Make the channel rows of a recording the ones it has (`existing` is what
         the database had when the update began). Rows that are already right are left
         alone."""
-        wanted = [
-            (channel, audio_file, recording.channel_talkers.get(channel))
-            for channel, audio_file in recording.channel_files.items()
-        ]
-        current = [
-            (row.channel, row.audio_file, row.talker.name if row.talker else None)
-            for row in existing.get(entity.id, [])
-        ]
-        if wanted == current:
+        if self._channels_content(channel_entities) == self._channels_content(
+            entity.channel_files
+        ):
             return
 
         if entity.id is None:
@@ -486,15 +522,7 @@ class AnnotationDataSource(DataSource):
                 RecordingChannelEntity.recording_id == entity.id
             )
         )
-        session.add_all(
-            RecordingChannelEntity(
-                recording_id=entity.id,
-                channel=channel,
-                audio_file=audio_file,
-                talker=talkers[talker] if talker is not None else None,
-            )
-            for channel, audio_file, talker in wanted
-        )
+        session.add_all(channel_entities)
 
     def list_talkers(self) -> list[str]:
         with self.database.open_session() as session:
