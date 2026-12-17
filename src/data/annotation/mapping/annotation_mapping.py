@@ -76,12 +76,14 @@ def entity_to_recording(
         video_file=entity.video_file,
         media_offset=entity.media_offset,
         target_talker=entity.target_talker,
-        talkers=[link.talker.name for link in entity.talker_links],
+        talkers=[link.talker.name for link in entity.talkers],
         fields=dict(entity.fields or {}),
     )
 
 
-def recording_to_entity(recording: Recording) -> RecordingEntity:
+def recording_to_entity(
+    recording: Recording, talkers: dict[str, TalkerEntity]
+) -> RecordingEntity:
     return RecordingEntity(
         file_stem=recording.file_stem,
         audio_file=recording.audio_file,
@@ -90,7 +92,7 @@ def recording_to_entity(recording: Recording) -> RecordingEntity:
             RecordingChannelEntity(
                 channel=channel,
                 audio_file=path,
-                talker=TalkerEntity(name=recording.channel_talkers[channel]),
+                talker=talkers[recording.channel_talkers[channel]],
             )
             for channel, path in recording.channel_files.items()
         ],
@@ -98,16 +100,16 @@ def recording_to_entity(recording: Recording) -> RecordingEntity:
         video_file=recording.video_file,
         media_offset=recording.media_offset,
         target_talker=recording.target_talker,
-        talkers=[TalkerEntity(name=name) for name in recording.talkers],
+        talkers=[talkers[name] for name in recording.talkers],
         fields=recording.fields,
     )
 
 
-def set_recording_columns(entity: RecordingEntity, recording: Recording):
-    entity.audio_file = recording.audio_file
-    entity.annotation_file = recording.annotation_file
-    entity.data_files = dict(recording.data_files)
-    entity.fields = dict(recording.fields)
-    entity.video_file = recording.video_file
-    entity.media_offset = recording.media_offset
-    entity.target_talker = recording.target_talker
+def set_recording_columns(existing: RecordingEntity, new: RecordingEntity):
+    existing.audio_file = new.audio_file
+    existing.annotation_file = new.annotation_file
+    existing.data_files = dict(new.data_files or {})
+    existing.fields = dict(new.fields or {})
+    existing.video_file = new.video_file
+    existing.media_offset = new.media_offset
+    existing.target_talker = new.target_talker
