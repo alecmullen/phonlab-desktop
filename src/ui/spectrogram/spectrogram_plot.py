@@ -1,7 +1,7 @@
 import numpy as np
 import phonlab as phon
 import pyqtgraph as pg
-from PyQt6.QtCore import pyqtSlot
+from PyQt6.QtCore import QPointF, pyqtSlot
 from PyQt6.QtWidgets import QWidget
 
 from res.constants import MEL_AXIS_TICKS_HZ
@@ -112,6 +112,10 @@ class SpectrogramPlot(DocumentPlot):
     def to_hz(self, y: float) -> float:
         """The frequency (Hz) at `y` on the vertical axis"""
         return float(phon.mel_to_Hz(y)) if self.is_mel else y
+
+    def status_text(self, view_point: QPointF) -> str:
+        """The frequency under the mouse"""
+        return self.tr("frequency: {:.0f} Hz").format(self.to_hz(view_point.y()))
 
     def plot_formants(self, track: FormantTrackState):
         """Draw F1-F4 as red dots; frames without a measurement are skipped."""
