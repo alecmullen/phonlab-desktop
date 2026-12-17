@@ -6,23 +6,10 @@ the database in use; nothing here is particular to SQLite."""
 from sqlalchemy import (
     Column,
     Connection,
-    Float,
-    Integer,
     MetaData,
     Table,
-    Text,
     inspect,
 )
-from sqlalchemy.types import TypeEngine
-
-from core.import_metadata.entity.metadata import SqlType
-
-# the column type of each kind of information a researcher adds
-COLUMN_TYPES: dict[SqlType, type[TypeEngine]] = {
-    SqlType.INTEGER: Integer,
-    SqlType.REAL: Float,
-    SqlType.TEXT: Text,
-}
 
 
 def column_names(connection: Connection, table: str) -> list[str]:
