@@ -46,6 +46,7 @@ from ui.document.component.overwrite_annotation_dialog import ask_overwrite_anno
 from ui.document.document_view import DocumentView
 from ui.document.document_view_model import DocumentViewModel
 from ui.document.state.audio_channel_state import AudioState
+from ui.document.state.plot_layout_state import PlotType
 from ui.main.component.add_to_project_dialog import (
     NEW_ANNOTATIONS,
     REPLACEMENT_ANNOTATIONS,
@@ -252,14 +253,18 @@ class MainWindow(QMainWindow):
         )
         self.waveview_action.setStatusTip(self.tr("View audio waveform"))
         self.waveview_action.setShortcut("Ctrl+1")
-        self.waveview_action.triggered.connect(self.plot_wave)
+        self.waveview_action.triggered.connect(
+            lambda: self.toggle_plot(PlotType.WAVEFORM)
+        )
 
         self.sgramview_action = QAction(
             QIcon.fromTheme("view-media-visualization"), self.tr("&Spectrogram"), self
         )
         self.sgramview_action.setStatusTip(self.tr("View spectrogram"))
         self.sgramview_action.setShortcut("Ctrl+2")
-        self.sgramview_action.triggered.connect(self.plot_wave_sgram)
+        self.sgramview_action.triggered.connect(
+            lambda: self.toggle_plot(PlotType.SPECTROGRAM)
+        )
         self.sgramview_action.setEnabled(False)
 
         if settings.enable_annotation:
@@ -270,7 +275,9 @@ class MainWindow(QMainWindow):
             )
             self.annotationview_action.setStatusTip(self.tr("View annotations"))
             self.annotationview_action.setShortcut("Ctrl+3")
-            self.annotationview_action.triggered.connect(self.plot_annotations)
+            self.annotationview_action.triggered.connect(
+                lambda: self.toggle_plot(PlotType.ANNOTATION)
+            )
 
         self.viewall_action = QAction(
             QIcon.fromTheme("view-fullscreen"), self.tr("View &All"), self
@@ -1332,7 +1339,7 @@ class MainWindow(QMainWindow):
 
         # So the new tiers can be seen
         if not doc.view_model.plot_layout_state.has_annotation():
-            self.plot_annotations()
+            self.toggle_plot(PlotType.ANNOTATION)
         tiers_before = doc.view_model.tier_names()
         doc.open_add_tiers()
 
@@ -1362,7 +1369,7 @@ class MainWindow(QMainWindow):
 
         # So the tiers can be seen
         if not doc.view_model.plot_layout_state.has_annotation():
-            self.plot_annotations()
+            self.toggle_plot(PlotType.ANNOTATION)
 
     def set_tier_display(self, hidden_tiers: list[str], tier_order: list[str]):
         """Show the tiers this way in every document, and in those opened later"""
@@ -1393,7 +1400,7 @@ class MainWindow(QMainWindow):
 
         # So the labels can be seen
         if not doc.view_model.plot_layout_state.has_annotation():
-            self.plot_annotations()
+            self.toggle_plot(PlotType.ANNOTATION)
 
     def apply_tier_display(self, doc_view_model: DocumentViewModel):
         """Make a document show the tiers the way every document does"""
@@ -1440,22 +1447,12 @@ class MainWindow(QMainWindow):
             self.close_tab(index)
 
     # Delegate actions to current document
-    def plot_wave(self):
+    def toggle_plot(self, plot_type: PlotType):
+        """Show or hide `plot_type` in the current document, and make its plots the
+        display plan"""
         doc = self.get_current_document()
         if doc:
-            doc.toggle_wave()
-            self.view_model.set_display_plan(doc.view_model.plot_layout_state.plots)
-
-    def plot_wave_sgram(self):
-        doc = self.get_current_document()
-        if doc:
-            doc.toggle_spectrogram()
-            self.view_model.set_display_plan(doc.view_model.plot_layout_state.plots)
-
-    def plot_annotations(self):
-        doc = self.get_current_document()
-        if doc:
-            doc.toggle_annotations()
+            doc.toggle_plot(plot_type)
             self.view_model.set_display_plan(doc.view_model.plot_layout_state.plots)
 
     def show_all(self):

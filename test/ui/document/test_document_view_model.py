@@ -358,45 +358,45 @@ def test_remove_mark_resets_to_default(view_model: DocumentViewModel):
 # --------------------------- plot layout ---------------------------
 
 
-def test_toggle_wave_removes_waveform_when_another_plot_present(
+def test_toggle_plot_removes_waveform_when_another_plot_present(
     view_model: DocumentViewModel,
 ):
     view_model.update_spectrogram = lambda: None
-    view_model.toggle_spectrogram()
+    view_model.toggle_plot(PlotType.SPECTROGRAM)
 
-    view_model.toggle_wave()
+    view_model.toggle_plot(PlotType.WAVEFORM)
 
     assert PlotType.WAVEFORM not in view_model.plot_layout_state.plots
     assert PlotType.SPECTROGRAM in view_model.plot_layout_state.plots
 
 
-def test_toggle_wave_keeps_last_remaining_plot(view_model: DocumentViewModel):
-    view_model.toggle_wave()
+def test_toggle_plot_keeps_last_remaining_plot(view_model: DocumentViewModel):
+    view_model.toggle_plot(PlotType.WAVEFORM)
 
-    assert view_model.plot_layout_state.plots == {PlotType.WAVEFORM}
+    assert view_model.plot_layout_state.plots == (PlotType.WAVEFORM,)
 
 
-def test_toggle_spectrogram_adds_and_removes_spectrogram(
+def test_toggle_plot_adds_and_removes_spectrogram(
     view_model: DocumentViewModel,
 ):
     view_model.update_spectrogram = lambda: None
 
-    view_model.toggle_spectrogram()
+    view_model.toggle_plot(PlotType.SPECTROGRAM)
     assert PlotType.SPECTROGRAM in view_model.plot_layout_state.plots
 
-    view_model.toggle_spectrogram()
+    view_model.toggle_plot(PlotType.SPECTROGRAM)
     assert PlotType.SPECTROGRAM not in view_model.plot_layout_state.plots
 
 
-def test_toggle_annotations_adds_and_removes_annotations(
+def test_toggle_plot_adds_and_removes_annotations(
     view_model: DocumentViewModel,
 ):
     view_model.update_annotation_state = lambda: None
 
-    view_model.toggle_annotations()
+    view_model.toggle_plot(PlotType.ANNOTATION)
     assert PlotType.ANNOTATION in view_model.plot_layout_state.plots
 
-    view_model.toggle_annotations()
+    view_model.toggle_plot(PlotType.ANNOTATION)
     assert PlotType.ANNOTATION not in view_model.plot_layout_state.plots
 
 
@@ -418,7 +418,7 @@ def test_set_plots_with_no_plots_falls_back_to_waveform(view_model: DocumentView
 
     view_model.set_plots(set())
 
-    assert view_model.plot_layout_state.plots == {PlotType.WAVEFORM}
+    assert view_model.plot_layout_state.plots == (PlotType.WAVEFORM,)
 
 
 def test_set_plots_with_the_current_layout_emits_nothing(view_model: DocumentViewModel):
@@ -1292,7 +1292,7 @@ def test_reveal_span_keeps_annotations_visible_when_already_shown(
     view_model: DocumentViewModel,
 ):
     load_signal(view_model, np.arange(50000), fs=1000)
-    view_model.toggle_annotations()
+    view_model.toggle_plot(PlotType.ANNOTATION)
 
     view_model.reveal_span(20.0, 30.0)
 
