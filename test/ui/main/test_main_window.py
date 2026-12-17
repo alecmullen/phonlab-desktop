@@ -56,7 +56,7 @@ from ui.annotation.state.tier_search_state import (
 from ui.document.document_view import DocumentView
 from ui.document.document_view_model import DocumentViewModel
 from ui.document.state.audio_channel_state import AudioChannelState, AudioState
-from ui.document.state.plot_layout_state import PlotType
+from ui.document.state.plot_layout_state import PlotLayoutState, PlotType
 from ui.main.component.add_to_project_dialog import (
     NEW_ANNOTATIONS,
     REPLACEMENT_ANNOTATIONS,
@@ -1158,6 +1158,61 @@ def test_toggle_plot_delegates_to_current_document(
     main_window.toggle_plot(plot_type)
 
     assert calls == [plot_type]
+
+
+def checked_toggles(main_window: MainWindow) -> set[PlotType]:
+    return {
+        plot_type
+        for action, plot_type in main_window.view_toggles
+        if action.isChecked()
+    }
+
+
+def test_view_toggles_are_checkable_and_start_with_the_display_plan(
+    main_window: MainWindow,
+):
+    assert all(action.isCheckable() for action, _ in main_window.view_toggles)
+    assert checked_toggles(main_window) == {PlotType.WAVEFORM}
+
+
+def test_toggling_a_plot_checks_and_unchecks_its_toggle(main_window: MainWindow):
+    load_signal(add_document(main_window), np.zeros(1000), 1000)
+
+    main_window.toggle_plot(PlotType.ANNOTATION)
+    assert checked_toggles(main_window) == {PlotType.WAVEFORM, PlotType.ANNOTATION}
+
+    main_window.toggle_plot(PlotType.ANNOTATION)
+    assert checked_toggles(main_window) == {PlotType.WAVEFORM}
+
+
+def test_the_toggle_of_the_last_plot_stays_checked(main_window: MainWindow):
+    load_signal(add_document(main_window), np.zeros(1000), 1000)
+
+    main_window.waveview_action.trigger()
+
+    assert main_window.waveview_action.isChecked()
+
+
+def test_view_toggles_follow_the_current_document(main_window: MainWindow):
+    first = add_document(main_window, "a.wav")
+    add_document(main_window, "b.wav")
+    first.view_model.plot_layout_state = PlotLayoutState(
+        (PlotType.WAVEFORM, PlotType.ANNOTATION)
+    )
+
+    main_window.tab_widget.setCurrentIndex(0)
+
+    assert checked_toggles(main_window) == {PlotType.WAVEFORM, PlotType.ANNOTATION}
+
+
+def test_a_layout_change_in_a_document_updates_the_toggles(main_window: MainWindow):
+    doc = add_document(main_window)
+    load_signal(doc, np.zeros(1000), 1000)
+    doc.view_model.subscribe(main_window.on_doc_state_change)
+
+    doc.view_model.toggle_plot(PlotType.ANNOTATION)
+
+    assert PlotType.ANNOTATION in checked_toggles(main_window)
 
 
 @pytest.mark.parametrize(
@@ -3181,6 +3236,7 @@ def test_spectral_slice_action_from_a_document_menu_opens_the_window(
     main_window: MainWindow,
 ):
     doc = add_document(main_window)
+    load_signal(doc, np.zeros(1000), 1000)
     doc.view_model.subscribe(main_window.on_doc_state_change)
 
     doc.view_model.spectrogram_view_model.open_spectral_slice()
