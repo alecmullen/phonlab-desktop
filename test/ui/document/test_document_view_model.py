@@ -40,6 +40,7 @@ from ui.spectral_slice.state.spectral_slice_action import SpectralSliceAction
 from ui.spectrogram.spectrogram_view_model import SpectrogramViewModel
 from ui.spectrogram.state.audio_prepped import AudioPrepped
 from ui.spectrogram.state.spectrogram_state import SpectrogramState
+from ui.time_series.state.time_series_state import TimeSeriesExported
 
 
 @pytest.fixture
@@ -444,6 +445,22 @@ def test_time_series_panes_get_the_audio(view_model: DocumentViewModel):
     view_model.set_time_series_count(2)
 
     assert view_model.time_series_view_models[1].x is channel.x
+
+
+def test_time_series_panes_get_the_export_folders_and_tell_of_exports(
+    view_model: DocumentViewModel,
+):
+    view_model.set_export_folders({"get_f0": "/out"})
+    view_model.toggle_plot(PlotType.TIME_SERIES)
+    [pane] = view_model.time_series_view_models
+    emitted = []
+    view_model.subscribe(emitted.append)
+
+    assert pane.export_folders == {"get_f0": "/out"}
+
+    pane.state_changed.emit(TimeSeriesExported("get_f0", "/elsewhere"))
+
+    assert emitted == [TimeSeriesExported("get_f0", "/elsewhere")]
 
 
 def test_panes_kept_keep_their_view_models(view_model: DocumentViewModel):

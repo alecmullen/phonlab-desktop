@@ -42,6 +42,7 @@ from core.project_layout.scan_project_tree import ScanProjectTree
 from core.project_layout.suggest_talker_names import SuggestTalkerNames
 from core.read_tiers.preview_annotation_table import PreviewAnnotationTable
 from core.save_audio.save_audio import SaveAudio
+from core.settings.export_folders import LoadExportFolders, SaveExportFolders
 from core.settings.load_display_plan import LoadDisplayPlan
 from core.settings.load_tier_layout import LoadTierLayout
 from core.settings.save_display_plan import SaveDisplayPlan
@@ -49,6 +50,7 @@ from core.settings.save_tier_layout import SaveTierLayout
 from core.spectrogram.compute_sgram import ComputeSpectrogram
 from core.spectrogram.compute_sgram_mmap import ComputeSpectrogramMmap
 from core.time_series.compute_time_series import ComputeTimeSeries
+from core.time_series.write_time_series_csv import WriteTimeSeriesCsv
 from core.track_formants.track_formants import TrackFormants
 from core.track_formants.warm_up_formants import WarmUpFormantTracking
 from core.transform_audio.filter_audio import FilterAudio
@@ -66,6 +68,9 @@ class UseCaseFactory:
         self.save_audio = SaveAudio()
         self.track_formants = TrackFormants()
         self.compute_time_series = ComputeTimeSeries()
+        self.write_time_series_csv = WriteTimeSeriesCsv()
+        self.load_export_folders = LoadExportFolders()
+        self.save_export_folders = SaveExportFolders()
         self.warm_up_formants = WarmUpFormantTracking()
         self.compute_sgram = ComputeSpectrogram()
         self.compute_sgram_mmap = ComputeSpectrogramMmap()
@@ -142,6 +147,12 @@ class UseCaseFactory:
             use_case = self.track_formants
         if use_case_type is ComputeTimeSeries:
             use_case = self.compute_time_series
+        if use_case_type is WriteTimeSeriesCsv:
+            use_case = self.write_time_series_csv
+        if use_case_type is LoadExportFolders:
+            use_case = self.load_export_folders
+        if use_case_type is SaveExportFolders:
+            use_case = self.save_export_folders
         if use_case_type is WarmUpFormantTracking:
             use_case = self.warm_up_formants
         if use_case_type is ComputeSpectrogram:

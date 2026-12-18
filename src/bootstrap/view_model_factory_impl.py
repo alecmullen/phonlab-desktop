@@ -40,6 +40,7 @@ from core.project_layout.scan_project_tree import ScanProjectTree
 from core.project_layout.suggest_talker_names import SuggestTalkerNames
 from core.read_tiers.preview_annotation_table import PreviewAnnotationTable
 from core.save_audio.save_audio import SaveAudio
+from core.settings.export_folders import LoadExportFolders, SaveExportFolders
 from core.settings.load_display_plan import LoadDisplayPlan
 from core.settings.load_tier_layout import LoadTierLayout
 from core.settings.save_display_plan import SaveDisplayPlan
@@ -47,6 +48,7 @@ from core.settings.save_tier_layout import SaveTierLayout
 from core.spectrogram.compute_sgram import ComputeSpectrogram
 from core.spectrogram.compute_sgram_mmap import ComputeSpectrogramMmap
 from core.time_series.compute_time_series import ComputeTimeSeries
+from core.time_series.write_time_series_csv import WriteTimeSeriesCsv
 from core.track_formants.track_formants import TrackFormants
 from core.track_formants.warm_up_formants import WarmUpFormantTracking
 from core.transform_audio.filter_audio import FilterAudio
@@ -91,8 +93,10 @@ class ViewModelFactoryImpl(ViewModelFactory):
         elif view_model_type is SpectrogramViewModel:
             view_model = self.create_spectrogram_view_model(*args, **kwargs)
         elif view_model_type is TimeSeriesViewModel:
+            use_case_factory = self.get_use_case_factory(None)
             view_model = TimeSeriesViewModel(
-                self.get_use_case_factory(None).provide(ComputeTimeSeries)
+                use_case_factory.provide(ComputeTimeSeries),
+                use_case_factory.provide(WriteTimeSeriesCsv),
             )
         elif view_model_type is AnnotationViewModel:
             view_model = self.create_annotation_view_model(*args, **kwargs)
@@ -267,6 +271,8 @@ class ViewModelFactoryImpl(ViewModelFactory):
             use_case_factory.provide(SaveDisplayPlan),
             use_case_factory.provide(LoadTierLayout),
             use_case_factory.provide(SaveTierLayout),
+            use_case_factory.provide(LoadExportFolders),
+            use_case_factory.provide(SaveExportFolders),
             use_case_factory.provide(WarmUpFormantTracking),
             lambda dir_path: self.get_use_case_factory(dir_path).provide(
                 AddProjectFiles
