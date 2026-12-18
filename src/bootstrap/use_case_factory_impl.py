@@ -47,6 +47,7 @@ from core.settings.load_display_plan import LoadDisplayPlan
 from core.settings.load_tier_layout import LoadTierLayout
 from core.settings.save_display_plan import SaveDisplayPlan
 from core.settings.save_tier_layout import SaveTierLayout
+from core.settings.time_series_plan import LoadTimeSeriesPlan, SaveTimeSeriesPlan
 from core.spectrogram.compute_sgram import ComputeSpectrogram
 from core.spectrogram.compute_sgram_mmap import ComputeSpectrogramMmap
 from core.time_series.compute_time_series import ComputeTimeSeries
@@ -78,6 +79,8 @@ class UseCaseFactory:
         self.list_time_series_files = ListTimeSeriesFiles(annotation_repository)
         self.load_export_folders = LoadExportFolders()
         self.save_export_folders = SaveExportFolders()
+        self.load_time_series_plan = LoadTimeSeriesPlan()
+        self.save_time_series_plan = SaveTimeSeriesPlan()
         self.warm_up_formants = WarmUpFormantTracking()
         self.compute_sgram = ComputeSpectrogram()
         self.compute_sgram_mmap = ComputeSpectrogramMmap()
@@ -167,6 +170,10 @@ class UseCaseFactory:
             use_case = self.load_export_folders
         if use_case_type is SaveExportFolders:
             use_case = self.save_export_folders
+        if use_case_type is LoadTimeSeriesPlan:
+            use_case = self.load_time_series_plan
+        if use_case_type is SaveTimeSeriesPlan:
+            use_case = self.save_time_series_plan
         if use_case_type is WarmUpFormantTracking:
             use_case = self.warm_up_formants
         if use_case_type is ComputeSpectrogram:

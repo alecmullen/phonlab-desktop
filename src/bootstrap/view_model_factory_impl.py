@@ -45,6 +45,7 @@ from core.settings.load_display_plan import LoadDisplayPlan
 from core.settings.load_tier_layout import LoadTierLayout
 from core.settings.save_display_plan import SaveDisplayPlan
 from core.settings.save_tier_layout import SaveTierLayout
+from core.settings.time_series_plan import LoadTimeSeriesPlan, SaveTimeSeriesPlan
 from core.spectrogram.compute_sgram import ComputeSpectrogram
 from core.spectrogram.compute_sgram_mmap import ComputeSpectrogramMmap
 from core.time_series.compute_time_series import ComputeTimeSeries
@@ -286,6 +287,8 @@ class ViewModelFactoryImpl(ViewModelFactory):
             use_case_factory.provide(SaveTierLayout),
             use_case_factory.provide(LoadExportFolders),
             use_case_factory.provide(SaveExportFolders),
+            use_case_factory.provide(LoadTimeSeriesPlan),
+            use_case_factory.provide(SaveTimeSeriesPlan),
             use_case_factory.provide(WarmUpFormantTracking),
             lambda dir_path: self.get_use_case_factory(dir_path).provide(
                 AddProjectFiles

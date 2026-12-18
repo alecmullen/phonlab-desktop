@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -99,6 +100,38 @@ class TimeSeriesPlanEntry(State):
     source: TimeSeriesSourceState
     from_file: bool = False
     columns: tuple[str, ...] = ()
+
+
+# The settings of a source that a saved plan keeps
+PLAN_SETTINGS = ("f0_min", "f0_max", "step", "voiced_only", "voicing_threshold")
+
+
+def to_plan_dict(entry: TimeSeriesPlanEntry | None) -> dict[str, Any]:
+    """A pane's kind of source as a project's file keeps it; {} for none"""
+    if entry is None:
+        return {}
+    source = entry.source
+    return {
+        "kind": "file" if entry.from_file else "function",
+        "name": source.name,
+        **{key: getattr(source, key) for key in PLAN_SETTINGS},
+        "columns": list(entry.columns),
+    }
+
+
+def from_plan_dict(data: dict[str, Any]) -> TimeSeriesPlanEntry | None:
+    """A pane's kind of source as a project's file keeps it; None for none, or for
+    what cannot be read"""
+    kind, name = data.get("kind"), data.get("name")
+    if kind not in ("function", "file") or not isinstance(name, str):
+        return None
+    try:
+        settings = {key: data[key] for key in PLAN_SETTINGS if key in data}
+        source = TimeSeriesSourceState(name, **settings)
+        columns = tuple(str(column) for column in data.get("columns", ()))
+    except TypeError:
+        return None
+    return TimeSeriesPlanEntry(source, kind == "file", columns)
 
 
 @dataclass(frozen=True)
