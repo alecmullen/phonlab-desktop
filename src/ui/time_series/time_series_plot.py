@@ -47,7 +47,7 @@ class TimeSeriesPlot(DocumentPlot):
             self.show_state(model)
 
     def show_state(self, state: TimeSeriesState):
-        self.choose_proxy.setVisible(not state.source)
+        self.choose_proxy.setVisible(state.source is None)
 
     def _reposition_button(self):
         """Keep the button in the middle of the plot"""

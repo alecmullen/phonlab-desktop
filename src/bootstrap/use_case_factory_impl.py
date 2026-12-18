@@ -48,6 +48,7 @@ from core.settings.save_display_plan import SaveDisplayPlan
 from core.settings.save_tier_layout import SaveTierLayout
 from core.spectrogram.compute_sgram import ComputeSpectrogram
 from core.spectrogram.compute_sgram_mmap import ComputeSpectrogramMmap
+from core.time_series.compute_time_series import ComputeTimeSeries
 from core.track_formants.track_formants import TrackFormants
 from core.track_formants.warm_up_formants import WarmUpFormantTracking
 from core.transform_audio.filter_audio import FilterAudio
@@ -64,6 +65,7 @@ class UseCaseFactory:
         self.filter_audio = FilterAudio()
         self.save_audio = SaveAudio()
         self.track_formants = TrackFormants()
+        self.compute_time_series = ComputeTimeSeries()
         self.warm_up_formants = WarmUpFormantTracking()
         self.compute_sgram = ComputeSpectrogram()
         self.compute_sgram_mmap = ComputeSpectrogramMmap()
@@ -138,6 +140,8 @@ class UseCaseFactory:
             use_case = self.save_audio
         if use_case_type is TrackFormants:
             use_case = self.track_formants
+        if use_case_type is ComputeTimeSeries:
+            use_case = self.compute_time_series
         if use_case_type is WarmUpFormantTracking:
             use_case = self.warm_up_formants
         if use_case_type is ComputeSpectrogram:
