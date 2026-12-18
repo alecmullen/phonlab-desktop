@@ -115,6 +115,12 @@ FORMANT_LENGTH_SEC = {
     "dppt": 0.03,
 }
 FORMANT_VOICING_THRESHOLD = 0.5
+
+# -- Time series --
+# The defaults of phon.get_f0: the pitch range looked in (Hz) and the step (s)
+F0_MIN_HZ = 63
+F0_MAX_HZ = 400
+F0_STEP_SEC = 0.005
 FORMANT_DOCS = {
     "ifc": "acoustphon.html#phonlab.IFC_formants",
     "lpc": "acoustphon.html#phonlab.LPC_formants",
