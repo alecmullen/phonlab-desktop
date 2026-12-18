@@ -19,6 +19,10 @@ from ui.document.state.plot_layout_state import PlotType
 from ui.main.main_view_model import MainViewModel
 from ui.main.state.openable_file import OpenableFile
 from ui.main.state.project_import_state import ImportStageState, ProjectImportState
+from ui.time_series.state.time_series_state import (
+    TimeSeriesPlanEntry,
+    TimeSeriesSourceState,
+)
 
 
 def test_dir_path_defaults_to_none():
@@ -428,3 +432,20 @@ def test_an_export_folder_outside_a_project_is_not_saved(
 
     assert view_model.export_folders == {"get_f0": "/out"}
     save.assert_not_called()
+
+
+PLAN = (TimeSeriesPlanEntry(TimeSeriesSourceState("get_f0")),)
+
+
+def test_the_time_series_plan_is_kept_only_in_a_project():
+    view_model = make_main_view_model()
+
+    view_model.set_time_series_plan(PLAN)
+    assert view_model.time_series_plan == ()
+
+    view_model.set_dir_path("/some/dir")
+    view_model.set_time_series_plan(PLAN)
+    assert view_model.time_series_plan == PLAN
+
+    view_model.set_dir_path("/another/dir")
+    assert view_model.time_series_plan == ()

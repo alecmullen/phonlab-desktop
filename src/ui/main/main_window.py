@@ -83,7 +83,10 @@ from ui.spectral_slice.spectral_slice_view_model import SpectralSliceViewModel
 from ui.spectral_slice.spectral_slice_window import SpectralSliceWindow
 from ui.spectral_slice.state.spectral_slice_action import SpectralSliceAction
 from ui.spectrogram.state.audio_prepped import AudioPrepped
-from ui.time_series.state.time_series_state import TimeSeriesExported
+from ui.time_series.state.time_series_state import (
+    TimeSeriesExported,
+    TimeSeriesPlanState,
+)
 from ui.word_import.word_import_dialog import WordImportDialog
 from ui.word_import.word_import_view_model import WordImportViewModel
 
@@ -507,6 +510,8 @@ class MainWindow(QMainWindow):
             self.arrange_tiers()
         elif isinstance(state, SpectralSliceAction):
             self.open_spectral_slice()
+        elif isinstance(state, TimeSeriesPlanState):
+            self.view_model.set_time_series_plan(state.entries)
         elif isinstance(state, TimeSeriesExported):
             self.view_model.remember_export_folder(state.kind, state.folder)
             self.apply_to_documents(
@@ -1275,6 +1280,7 @@ class MainWindow(QMainWindow):
             doc_view_model.set_plots(self.view_model.display_plan)
             self.apply_tier_display(doc_view_model)
             doc_view_model.set_export_folders(self.view_model.export_folders)
+            doc_view_model.set_time_series_plan(self.view_model.time_series_plan)
             doc = DocumentView(doc_view_model)
             doc.origin_name = (
                 Path(file_stem).name if channel_files else Path(audio_file).name

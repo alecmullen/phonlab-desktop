@@ -33,6 +33,7 @@ from ui.main.state.project_import_state import (
     ProjectImportState,
     to_project_import_state,
 )
+from ui.time_series.state.time_series_state import TimeSeriesPlanEntry
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +62,9 @@ class MainViewModel(ViewModel):
         self.warm_up_formants_use_case = warm_up_formants
 
         self.dir_path: str | None = None
+        # The kind of source the time-series panes of the recordings opened next
+        # start with: the last chosen in the open project
+        self.time_series_plan: tuple[TimeSeriesPlanEntry | None, ...] = ()
         self.provide_add_project_files = provide_add_project_files
         self.provide_rebuild_project = provide_rebuild_project
         self.close_project_database = close_project_database
@@ -69,6 +73,12 @@ class MainViewModel(ViewModel):
     def display_plan(self) -> tuple[PlotType, ...]:
         """The plots every document shows: whichever the user last chose"""
         return plots_from_names(settings.display_plan)
+
+    def set_time_series_plan(self, plan: tuple[TimeSeriesPlanEntry | None, ...]):
+        """Start the panes of recordings opened next with the kind of source in
+        `plan`; only in a project, whose recordings have data alike"""
+        if self.dir_path is not None:
+            self.time_series_plan = plan
 
     @property
     def export_folders(self) -> dict[str, str]:
@@ -113,6 +123,7 @@ class MainViewModel(ViewModel):
         if dir_path == self.dir_path:
             return
         self.dir_path = dir_path
+        self.time_series_plan = ()
 
         # A project that has saved its window layout starts from it
         if dir_path is not None:
