@@ -346,7 +346,7 @@ class AnnotationDataSource(DataSource):
         existing = {
             talker.name: talker
             for talker in session.scalars(
-                select(TalkerEntity).where(TalkerEntity.name.in_(talkers))
+                select(TalkerEntity).where(TalkerEntity.name.in_(set(talkers)))
             )
         }
 
@@ -373,16 +373,22 @@ class AnnotationDataSource(DataSource):
             BaseEntity.metadata.tables[RecordingChannelEntity.__tablename__].create(
                 self.database.engine, checkfirst=True
             )
+        has_channel_table = self._has_channel_table()
+        options = [
+            selectinload(RecordingEntity.talkers).selectinload(
+                RecordingTalkerEntity.talker
+            )
+        ]
+        if has_channel_table:
+            options.append(
+                selectinload(RecordingEntity.channel_files).selectinload(
+                    RecordingChannelEntity.talker
+                )
+            )
         with self.database.open_session() as session:
             existing = {
                 entity.file_stem: entity
-                for entity in session.scalars(
-                    select(RecordingEntity).options(
-                        selectinload(RecordingEntity.talkers).selectinload(
-                            RecordingTalkerEntity.talker
-                        )
-                    )
-                )
+                for entity in session.scalars(select(RecordingEntity).options(*options))
             }
 
             talkers = self._upsert_talkers(session, all_talkers)
@@ -401,7 +407,8 @@ class AnnotationDataSource(DataSource):
                 else:
                     set_recording_columns(existing_entity, recording)
                     self._set_talker_links(session, existing_entity, recording)
-                    self._set_channels(existing_entity, recording)
+                    if has_channel_table:
+                        self._set_channels(existing_entity, recording)
                     updated += 1
 
             if remove_others:
@@ -420,7 +427,7 @@ class AnnotationDataSource(DataSource):
                         )
                     )
                     if not has_content:
-                        if self._has_channel_table():
+                        if has_channel_table:
                             session.execute(
                                 delete(RecordingChannelEntity).where(
                                     RecordingChannelEntity.recording_id
@@ -449,9 +456,6 @@ class AnnotationDataSource(DataSource):
             if existing.talkers:
                 existing.talkers.clear()
                 session.flush()
-            # The talkers come from another session; use this session's copy of each
-            for link in new.talkers:
-                link.talker = session.merge(link.talker)
             existing.talkers = list(new.talkers)
 
     def _channels_content(
@@ -477,9 +481,6 @@ class AnnotationDataSource(DataSource):
         """Make the channel rows of a recording the ones it has (`existing` is what
         the database had when the update began). Rows that are already right are left
         alone."""
-        if not self._has_channel_table():
-            return
-
         if self._channels_content(existing.channel_files) == self._channels_content(
             new.channel_files
         ):
