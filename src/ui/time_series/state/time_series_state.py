@@ -53,10 +53,12 @@ class TraceState(State):
 @dataclass(frozen=True)
 class TimeSeriesState(State):
     """What a time-series pane shows. With no `source` the pane is empty and offers
-    to choose one. `sec` holds the time of each frame of the `traces` shown."""
+    to choose one. `available` names every column the source has; `traces` are
+    those shown, in the source's order. `sec` holds the time of each frame."""
 
     source: TimeSeriesSourceState | None = None
     sec: np.ndarray = field(default_factory=lambda: np.zeros(0))
+    available: tuple[str, ...] = ()
     traces: tuple[TraceState, ...] = ()
     is_loading: bool = False
     error: str = ""
@@ -68,6 +70,7 @@ def to_time_series_state(
     return TimeSeriesState(
         source=source,
         sec=series.sec,
+        available=tuple(series.names),
         traces=tuple(
             TraceState(name, series.columns[name])
             for name in shown

@@ -1,19 +1,28 @@
 import numpy as np
 import pyqtgraph as pg
 from PyQt6.QtCore import QPointF, Qt, pyqtSlot
-from PyQt6.QtGui import QAction, QCursor
+from PyQt6.QtGui import QAction, QColor, QCursor
 from PyQt6.QtWidgets import QGraphicsProxyWidget, QMenu, QPushButton, QWidget
 
 from ui.base.state import State
+from ui.common.context_menu_hint import ContextMenuHintAction
 from ui.common.document_plot import DocumentPlot
+from ui.time_series.component.choose_columns_dialog import ChooseColumnsDialog
 from ui.time_series.component.f0_settings_dialog import F0SettingsDialog
 from ui.time_series.state.time_series_state import (
     TimeSeriesSourceState,
     TimeSeriesState,
+    TraceState,
 )
 from ui.time_series.time_series_view_model import TimeSeriesViewModel
 
-TRACE_COLOR = "#1f77b4"
+TRACE_COLORS = ["#1f77b4", "#d62728", "#2ca02c", "#9467bd", "#ff7f0e", "#8c564b"]
+# The opacity of the other traces while the mouse is over one
+DIM_ALPHA = 0.5
+# How much taller than the others the band of the trace under the mouse is
+HOVER_WEIGHT = 3.0
+# The share of a band at its top and bottom that a trace leaves empty
+BAND_MARGIN = 0.08
 
 
 def value_range(values: np.ndarray) -> tuple[float, float]:
@@ -27,9 +36,26 @@ def value_range(values: np.ndarray) -> tuple[float, float]:
     return float(lo), float(hi)
 
 
+def nice_ticks(lo: float, hi: float) -> list[float]:
+    """Round values from `lo` to `hi`, no more than about four of them"""
+    step = 10 ** np.floor(np.log10((hi - lo) / 3))
+    for factor in (1, 2, 5, 10):
+        if (hi - lo) / (step * factor) <= 4:
+            step *= factor
+            break
+    first = np.ceil(lo / step) * step
+    # Rounded, so that 0.6 is not 0.6000000000000001, and never -0
+    return [round(float(v), 12) + 0.0 for v in np.arange(first, hi + step * 0.01, step)]
+
+
 class TimeSeriesPlot(DocumentPlot):
     """A pane of time-series data. Until it has a source, it shows a button in the
-    middle for choosing one; its context menu can choose another."""
+    middle for choosing one; its context menu can choose another, and which of its
+    columns to draw.
+
+    One trace is drawn on its own scale. Several are stacked like a chart
+    recorder, each in a band of its own; the one under the mouse gets a taller
+    band and the axis, and the others fade."""
 
     def __init__(
         self,
@@ -45,11 +71,14 @@ class TimeSeriesPlot(DocumentPlot):
 
         self.showGrid(x=True, y=False, alpha=0.3)
         self.getAxis("left").enableAutoSIPrefix(False)
-        self.trace_curve = pg.PlotDataItem(connect="finite")
-        self.trace_curve.setPen(pg.mkPen(TRACE_COLOR, width=1.5))
-        self.trace_curve.setClipToView(True)
-        self.trace_curve.setDownsampling(auto=True, method="peak")
-        self.addItem(self.trace_curve)
+        # Not `curves`, which pyqtgraph's PlotItem keeps for itself
+        self.trace_curves: list[pg.PlotDataItem] = []
+        self.name_labels: list[pg.TextItem] = []
+        self.ranges: list[tuple[float, float]] = []
+        # The bottom and height of each trace's band, top trace first
+        self.bands: list[tuple[float, float]] = []
+        self.hovered: int | None = None
+        self.getViewBox().sigXRangeChanged.connect(self._place_labels)
 
         self.choose_button = QPushButton(self.tr("Choose data source…"))
         self.choose_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -72,6 +101,11 @@ class TimeSeriesPlot(DocumentPlot):
             lambda: self._fill_source_menu(self.source_menu)
         )
         menu.addMenu(self.source_menu)
+        self.choose_data_action = ContextMenuHintAction(
+            self.tr("Choose data…"), parent=self
+        )
+        self.choose_data_action.triggered.connect(self.open_columns_dialog)
+        menu.addAction(self.choose_data_action)
         self.ctrlMenu.menuAction().setVisible(False)
 
         self.show_state(self.view_model.state)
@@ -110,6 +144,18 @@ class TimeSeriesPlot(DocumentPlot):
         if source is not None:
             self.view_model.choose_source(source)
 
+    @pyqtSlot()
+    def open_columns_dialog(self):
+        if self.state.source is None:
+            return
+        dialog = ChooseColumnsDialog(
+            self.state.source.label,
+            list(self.state.available),
+            [trace.name for trace in self.state.traces],
+        )
+        if dialog.exec():
+            self.view_model.set_columns(dialog.chosen())
+
     # ----- drawing -----
 
     @pyqtSlot(object)
@@ -120,26 +166,129 @@ class TimeSeriesPlot(DocumentPlot):
     def show_state(self, state: TimeSeriesState):
         self.state = state
         self.choose_proxy.setVisible(state.source is None)
+        self.choose_data_action.setEnabled(bool(state.available))
 
         if state.source is not None and state.is_loading:
             message = self.tr("Computing {}…").format(state.source.label)
         elif state.error:
             message = self.tr("Could not get data: {}").format(state.error)
+        elif state.source is not None and not state.traces:
+            message = self.tr("No data chosen (right-click › Choose data…)")
         else:
             message = ""
         self.center_label.setText(message)
         self.center_label.setVisible(bool(message))
 
-        trace = state.traces[0] if state.traces and not state.is_loading else None
-        if trace is None:
-            self.trace_curve.setData([], [])
-            self.setLabel("left", "")
+        self._draw_traces(() if state.is_loading else state.traces)
+
+    def _draw_traces(self, traces: tuple[TraceState, ...]):
+        for item in [*self.trace_curves, *self.name_labels]:
+            self.removeItem(item)
+        self.trace_curves, self.name_labels = [], []
+        self.ranges = [value_range(trace.values) for trace in traces]
+        self.hovered = None
+
+        for i, trace in enumerate(traces):
+            curve = pg.PlotDataItem(connect="finite")
+            curve.setClipToView(True)
+            curve.setDownsampling(auto=True, method="peak")
+            self.addItem(curve)
+            self.trace_curves.append(curve)
+            if len(traces) > 1:
+                label = pg.TextItem(trace.name, anchor=(0, 0))
+                self.addItem(label, ignoreBounds=True)
+                self.name_labels.append(label)
+        self._layout_traces()
+
+    def _layout_traces(self):
+        """Draw each trace in its band, the one under the mouse widened"""
+        traces: tuple[TraceState, ...] = (
+            () if self.state.is_loading else self.state.traces
+        )
+        axis = self.getAxis("left")
+        n = len(traces)
+        if n <= 1:
+            axis.setTicks(None)
+            self.bands = []
+            if n == 0:
+                self.setLabel("left", "")
+                return
+            lo, hi = self.ranges[0]
+            pad = (hi - lo) * 0.1
+            self.trace_curves[0].setData(self.state.sec, traces[0].values)
+            self.trace_curves[0].setPen(pg.mkPen(TRACE_COLORS[0], width=1.5))
+            self.setLabel("left", traces[0].name)
+            self.getViewBox().setYRange(lo - pad, hi + pad, padding=0)
             return
-        self.trace_curve.setData(state.sec, trace.values)
-        self.setLabel("left", trace.name)
-        lo, hi = value_range(trace.values)
-        pad = (hi - lo) * 0.1
-        self.getViewBox().setYRange(lo - pad, hi + pad, padding=0)
+
+        weights = [HOVER_WEIGHT if i == self.hovered else 1.0 for i in range(n)]
+        top = 1.0
+        self.bands = []
+        for weight in weights:
+            height = weight / sum(weights)
+            self.bands.append((top - height, height))
+            top -= height
+
+        ticks: list[tuple[float, str]] = []
+        for i, trace in enumerate(traces):
+            to_band = self._band_scale(i)
+            color = QColor(TRACE_COLORS[i % len(TRACE_COLORS)])
+            dimmed = self.hovered is not None and i != self.hovered
+            color.setAlphaF(DIM_ALPHA if dimmed else 1.0)
+            bottom, height = self.bands[i]
+            # Keep each trace inside its own band
+            y = np.clip(to_band(trace.values), bottom, bottom + height)
+            self.trace_curves[i].setData(self.state.sec, y)
+            self.trace_curves[i].setPen(
+                pg.mkPen(color, width=2 if i == self.hovered else 1.5)
+            )
+            self.trace_curves[i].setZValue(5 if i == self.hovered else 1)
+            self.name_labels[i].setColor(color)
+            if i == self.hovered:
+                lo, hi = self.ranges[i]
+                ticks = [
+                    (float(to_band(np.array(v))), f"{v:g}") for v in nice_ticks(lo, hi)
+                ]
+
+        axis.setTicks([ticks, []])
+        self.setLabel(
+            "left", traces[self.hovered].name if self.hovered is not None else ""
+        )
+        self.getViewBox().setYRange(0, 1, padding=0)
+        self._place_labels()
+
+    def _band_scale(self, i: int):  # noqa: ANN202 - a function of arrays
+        """Maps trace `i`'s values to heights in its band"""
+        bottom, height = self.bands[i]
+        lo, hi = self.ranges[i]
+        inner = height * (1 - 2 * BAND_MARGIN)
+        return lambda v: bottom + height * BAND_MARGIN + (v - lo) / (hi - lo) * inner
+
+    def _place_labels(self):
+        """Keep each trace's name at the left edge of the view, atop its band"""
+        left = self.getViewBox().viewRange()[0][0]
+        for label, (bottom, height) in zip(self.name_labels, self.bands):
+            label.setPos(left, bottom + height)
+
+    @pyqtSlot(object)
+    def on_mouse_moved(self, pos: QPointF):
+        super().on_mouse_moved(pos)
+        if len(self.trace_curves) < 2:
+            return
+        hovered = None
+        if self.getViewBox().sceneBoundingRect().contains(pos):
+            y = self.getViewBox().mapSceneToView(pos).y()
+            hovered = next(
+                (
+                    i
+                    for i, (bottom, height) in enumerate(self.bands)
+                    if bottom <= y <= bottom + height
+                ),
+                None,
+            )
+        if hovered != self.hovered:
+            self.hovered = hovered
+            self._layout_traces()
 
     def _reposition_button(self):
         """Keep the button in the middle of the plot"""
