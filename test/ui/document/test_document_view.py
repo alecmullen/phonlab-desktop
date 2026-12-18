@@ -37,7 +37,7 @@ from ui.document.state.document_window_state import DocumentWindowState
 from ui.document.state.load_progress_state import LoadProgressState
 from ui.document.state.mark_state import MarkState
 from ui.document.state.playback_state import PlaybackState
-from ui.document.state.plot_layout_state import PlotLayoutState
+from ui.document.state.plot_layout_state import PlotLayoutState, PlotType
 from ui.document.state.select_state import SelectState
 from ui.document.state.status_message_state import StatusMessageState
 from ui.spectrogram.spectrogram_plot import SpectrogramPlot
@@ -792,8 +792,8 @@ def test_cleanup_closes_view_model_threads(view: DocumentView):
 
 @pytest.fixture
 def all_plots_view(loaded_view: DocumentView) -> DocumentView:
-    loaded_view.view_model.toggle_spectrogram()
-    loaded_view.view_model.toggle_annotations()
+    loaded_view.view_model.toggle_plot(PlotType.SPECTROGRAM)
+    loaded_view.view_model.toggle_plot(PlotType.ANNOTATION)
     QApplication.processEvents()
     return loaded_view
 
@@ -1205,9 +1205,7 @@ def test_update_load_progress_toggles_progress_bar(view: DocumentView):
         ("recenter_on_selection", "center_on_selection", ()),
         ("undo", "undo", ()),
         ("redo", "redo", ()),
-        ("toggle_wave", "toggle_wave", ()),
-        ("toggle_spectrogram", "toggle_spectrogram", ()),
-        ("toggle_annotations", "toggle_annotations", ()),
+        ("toggle_plot", "toggle_plot", (PlotType.SPECTROGRAM,)),
     ],
 )
 def test_view_methods_delegate_to_view_model(
@@ -1316,7 +1314,7 @@ def test_deselect_action_clears_selection(loaded_view: DocumentView):
 
 
 def test_non_waveform_plots_only_get_mark_actions(loaded_view: DocumentView):
-    loaded_view.view_model.toggle_spectrogram()
+    loaded_view.view_model.toggle_plot(PlotType.SPECTROGRAM)
     QApplication.processEvents()
     spec = next(
         p for p in loaded_view.document_plots if p not in loaded_view.wave_plots
@@ -1662,7 +1660,7 @@ def test_annotation_plot_added_to_a_hidden_document_starts_with_its_shortcut_off
 ):
     loaded_view.hide()
 
-    loaded_view.view_model.toggle_annotations()
+    loaded_view.view_model.toggle_plot(PlotType.ANNOTATION)
     QApplication.processEvents()
 
     assert not plot_of(loaded_view, AnnotationPlot).create_label_action.isEnabled()
@@ -1700,7 +1698,7 @@ def test_a_document_built_while_hidden_fills_the_space_it_is_later_shown_in(
     document_view_model.load_from_samples(
         to_audio_state({0: AudioSignal(np.arange(20000, dtype=np.float64), 1000)})
     )
-    document_view_model.toggle_annotations()
+    document_view_model.toggle_plot(PlotType.ANNOTATION)
     QApplication.processEvents()
     assert not view.isVisible()
 
@@ -1926,9 +1924,9 @@ def test_rebuilding_the_layout_does_not_add_mouse_move_connections(
     before = move_receivers(loaded_view)
 
     for _ in range(3):
-        loaded_view.view_model.toggle_spectrogram()
+        loaded_view.view_model.toggle_plot(PlotType.SPECTROGRAM)
         QApplication.processEvents()
-        loaded_view.view_model.toggle_spectrogram()
+        loaded_view.view_model.toggle_plot(PlotType.SPECTROGRAM)
         QApplication.processEvents()
 
     assert move_receivers(loaded_view) == before == 1

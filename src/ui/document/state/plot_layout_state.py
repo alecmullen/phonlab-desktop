@@ -1,5 +1,5 @@
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 
 from ui.base.state import State
@@ -11,29 +11,64 @@ class PlotType(Enum):
     ANNOTATION = 3
 
 
+# The order plots are shown in, top to bottom
+DISPLAY_ORDER = (PlotType.WAVEFORM, PlotType.SPECTROGRAM, PlotType.ANNOTATION)
+
+# The kinds of plot that may be shown more than once (none yet)
+REPEATABLE: frozenset[PlotType] = frozenset()
+
+
+def ordered_plots(plots: Iterable[PlotType]) -> tuple[PlotType, ...]:
+    """`plots` in display order, with each kind that is not repeatable at most
+    once. A layout always has at least one plot, so an empty result falls back to
+    the waveform."""
+    plots = list(plots)
+    ordered: list[PlotType] = []
+    for plot_type in DISPLAY_ORDER:
+        count = plots.count(plot_type)
+        if plot_type not in REPEATABLE:
+            count = min(count, 1)
+        ordered.extend([plot_type] * count)
+    return tuple(ordered) or (PlotType.WAVEFORM,)
+
+
 def plot_names(plots: Iterable[PlotType]) -> list[str]:
-    """Stable names for storing a set of plots, in display order"""
-    return [plot.name.lower() for plot in sorted(plots, key=lambda p: p.value)]
+    """Stable names for storing a layout, in display order"""
+    return [plot.name.lower() for plot in ordered_plots(plots)]
 
 
-def plots_from_names(names: Iterable[str]) -> frozenset[PlotType]:
-    """The plots for stored names; unknown names are ignored. A layout always
-    has at least one plot, so an empty result falls back to the waveform."""
-    plots = {
+def plots_from_names(names: Iterable[str]) -> tuple[PlotType, ...]:
+    """The plots for stored names, in display order; unknown names are ignored"""
+    return ordered_plots(
         PlotType[name.upper()] for name in names if name.upper() in PlotType.__members__
-    }
-    return frozenset(plots or {PlotType.WAVEFORM})
+    )
 
 
 @dataclass(frozen=True)
 class PlotLayoutState(State):
-    plots: set[PlotType] = field(default_factory=lambda: {PlotType.WAVEFORM})
+    """The plots a document shows, top to bottom"""
+
+    plots: tuple[PlotType, ...] = (PlotType.WAVEFORM,)
+
+    def __post_init__(self):
+        object.__setattr__(self, "plots", ordered_plots(self.plots))
+
+    def has(self, plot_type: PlotType) -> bool:
+        return plot_type in self.plots
 
     def has_waveform(self) -> bool:
-        return PlotType.WAVEFORM in self.plots
+        return self.has(PlotType.WAVEFORM)
 
     def has_spectrogram(self) -> bool:
-        return PlotType.SPECTROGRAM in self.plots
+        return self.has(PlotType.SPECTROGRAM)
 
     def has_annotation(self) -> bool:
-        return PlotType.ANNOTATION in self.plots
+        return self.has(PlotType.ANNOTATION)
+
+    def toggled(self, plot_type: PlotType) -> "PlotLayoutState":
+        """This layout with `plot_type` added if it is not shown, else with every
+        plot of that kind removed, unless they are the only plots left"""
+        if plot_type not in self.plots:
+            return PlotLayoutState((*self.plots, plot_type))
+        rest = tuple(plot for plot in self.plots if plot != plot_type)
+        return PlotLayoutState(rest) if rest else self

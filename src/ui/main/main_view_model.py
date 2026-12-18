@@ -61,7 +61,7 @@ class MainViewModel(ViewModel):
         self.close_project_database = close_project_database
 
     @property
-    def display_plan(self) -> frozenset[PlotType]:
+    def display_plan(self) -> tuple[PlotType, ...]:
         """The plots every document shows: whichever the user last chose"""
         return plots_from_names(settings.display_plan)
 

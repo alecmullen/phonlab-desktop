@@ -47,7 +47,7 @@ def test_init_toml_creates_phonlab_toml_in_dir(tmp_path: Path):
 
 
 def test_display_plan_defaults_to_waveform():
-    assert make_main_view_model().display_plan == {PlotType.WAVEFORM}
+    assert make_main_view_model().display_plan == (PlotType.WAVEFORM,)
 
 
 def test_set_display_plan_updates_app_settings():
@@ -56,7 +56,7 @@ def test_set_display_plan_updates_app_settings():
     view_model.set_display_plan({PlotType.ANNOTATION, PlotType.SPECTROGRAM})
 
     assert settings.display_plan == ["spectrogram", "annotation"]
-    assert view_model.display_plan == {PlotType.SPECTROGRAM, PlotType.ANNOTATION}
+    assert view_model.display_plan == (PlotType.SPECTROGRAM, PlotType.ANNOTATION)
 
 
 def test_set_display_plan_is_not_written_anywhere():
@@ -76,7 +76,7 @@ def test_opening_project_uses_its_saved_plan():
     view_model.set_dir_path("/some/dir")
 
     assert load.call_args.args == ("/some/dir",)
-    assert view_model.display_plan == {PlotType.ANNOTATION}
+    assert view_model.display_plan == (PlotType.ANNOTATION,)
 
 
 def test_opening_project_without_plan_keeps_current_plan():
@@ -85,7 +85,7 @@ def test_opening_project_without_plan_keeps_current_plan():
 
     view_model.set_dir_path("/some/dir")
 
-    assert view_model.display_plan == {PlotType.SPECTROGRAM}
+    assert view_model.display_plan == (PlotType.SPECTROGRAM,)
 
 
 def test_closing_project_keeps_current_plan():
@@ -96,7 +96,7 @@ def test_closing_project_keeps_current_plan():
 
     view_model.set_dir_path(None)
 
-    assert view_model.display_plan == {PlotType.ANNOTATION}
+    assert view_model.display_plan == (PlotType.ANNOTATION,)
 
 
 def test_save_window_layout_saves_current_plan_to_project():

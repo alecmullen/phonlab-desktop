@@ -183,58 +183,41 @@ class DocumentViewModel(ViewModel):
         if isinstance(model, ChannelActiveState):
             self.toggle_channel_active(model.idx, model.is_active)
 
-    def toggle_wave(self):
-        plots = self.plot_layout_state.plots.copy()
-        if PlotType.WAVEFORM not in plots:
-            plots.add(PlotType.WAVEFORM)
-            self.update_audio_waveform()
-        elif len(plots) > 1:
-            plots.remove(PlotType.WAVEFORM)
+    def toggle_plot(self, plot_type: PlotType):
+        """Show `plot_type` if it is hidden, else hide it, unless it is the only
+        plot shown"""
+        layout = self.plot_layout_state.toggled(plot_type)
+        if layout.has(plot_type) and not self.plot_layout_state.has(plot_type):
+            self._update_plot(plot_type)
 
-        self.plot_layout_state = replace(self.plot_layout_state, plots=plots)
-        self.state_changed.emit(self.plot_layout_state)
-
-    def toggle_spectrogram(self):
-        plots = self.plot_layout_state.plots.copy()
-        if PlotType.SPECTROGRAM not in plots:
-            plots.add(PlotType.SPECTROGRAM)
-            self.update_spectrogram()
-        elif len(plots) > 1:
-            plots.remove(PlotType.SPECTROGRAM)
-
-        self.plot_layout_state = replace(self.plot_layout_state, plots=plots)
-        self.state_changed.emit(self.plot_layout_state)
-
-    def toggle_annotations(self):
-        plots = self.plot_layout_state.plots.copy()
-        if PlotType.ANNOTATION not in plots:
-            plots.add(PlotType.ANNOTATION)
-            self.update_annotation_state()
-        elif len(plots) > 1:
-            plots.remove(PlotType.ANNOTATION)
-
-        self.plot_layout_state = replace(self.plot_layout_state, plots=plots)
+        self.plot_layout_state = layout
         self.state_changed.emit(self.plot_layout_state)
 
     def set_plots(self, plots: Iterable[PlotType]):
         """Show exactly `plots` (at least one), e.g. to carry the display plan
         of another document over to this one."""
-        new_plots = set(plots) or {PlotType.WAVEFORM}
-        if new_plots == self.plot_layout_state.plots:
+        layout = PlotLayoutState(tuple(plots))
+        if layout == self.plot_layout_state:
             return
 
-        self.plot_layout_state = replace(self.plot_layout_state, plots=new_plots)
+        self.plot_layout_state = layout
         if self.primary_channel() is None:
             # Nothing to plot yet; the view lays out the plots once audio loads
             return
 
-        if self.plot_layout_state.has_waveform():
-            self.update_audio_waveform()
-        if self.plot_layout_state.has_spectrogram():
-            self.update_spectrogram()
-        if self.plot_layout_state.has_annotation():
-            self.update_annotation_state()
+        for plot_type in dict.fromkeys(layout.plots):
+            self._update_plot(plot_type)
         self.state_changed.emit(self.plot_layout_state)
+
+    def _update_plot(self, plot_type: PlotType):
+        """Bring the plots of kind `plot_type` up to date with the audio and the
+        window"""
+        if plot_type == PlotType.WAVEFORM:
+            self.update_audio_waveform()
+        elif plot_type == PlotType.SPECTROGRAM:
+            self.update_spectrogram()
+        elif plot_type == PlotType.ANNOTATION:
+            self.update_annotation_state()
 
     def load_audio(self, filepath: str | list[str], options: AudioOpenOptionsState):
         self.audio_options = options
@@ -641,7 +624,7 @@ class DocumentViewModel(ViewModel):
 
         self.pending_reveal = None
         if not self.plot_layout_state.has_annotation():
-            self.toggle_annotations()
+            self.toggle_plot(PlotType.ANNOTATION)
         self.start_selection(start)
         self.continue_selection(end)
         self.center_on_selection()

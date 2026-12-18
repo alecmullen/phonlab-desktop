@@ -1051,7 +1051,7 @@ def test_toggling_a_plot_updates_the_display_plan(main_window: MainWindow):
     )
     doc.view_model.update_spectrogram = lambda: None
 
-    main_window.plot_wave_sgram()
+    main_window.toggle_plot(PlotType.SPECTROGRAM)
 
     assert settings.display_plan == ["waveform", "spectrogram"]
 
@@ -1113,10 +1113,10 @@ def test_a_new_document_starts_with_the_display_plan(
     main_window.open_files([("sound", str(wav_path), None)], None)
 
     doc = main_window.get_current_document()
-    assert doc.view_model.plot_layout_state.plots == {
+    assert doc.view_model.plot_layout_state.plots == (
         PlotType.WAVEFORM,
         PlotType.ANNOTATION,
-    }
+    )
 
 
 # --------------------------- delegation to current document ---------------------------
@@ -1125,9 +1125,6 @@ def test_a_new_document_starts_with_the_display_plan(
 @pytest.mark.parametrize(
     "action,doc_method",
     [
-        (lambda w: w.plot_wave(), "toggle_wave"),
-        (lambda w: w.plot_wave_sgram(), "toggle_spectrogram"),
-        (lambda w: w.plot_annotations(), "toggle_annotations"),
         (lambda w: w.show_all(), "show_all"),
         (lambda w: w.play_visible(), "play_visible"),
         (lambda w: w.stop_audio(), "stop_audio"),
@@ -1149,9 +1146,24 @@ def test_delegates_to_current_document(
 
 
 @pytest.mark.parametrize(
+    "plot_type", [PlotType.WAVEFORM, PlotType.SPECTROGRAM, PlotType.ANNOTATION]
+)
+def test_toggle_plot_delegates_to_current_document(
+    main_window: MainWindow, plot_type: PlotType
+):
+    doc = add_document(main_window)
+    calls = []
+    doc.toggle_plot = calls.append
+
+    main_window.toggle_plot(plot_type)
+
+    assert calls == [plot_type]
+
+
+@pytest.mark.parametrize(
     "action",
     [
-        lambda w: w.plot_wave(),
+        lambda w: w.toggle_plot(PlotType.WAVEFORM),
         lambda w: w.show_all(),
         lambda w: w.play_visible(),
         lambda w: w.undo(),
@@ -1436,7 +1448,7 @@ def open_two_documents_with_annotation(
     for name in ("one.wav", "two.wav"):
         doc = add_document(main_window, name)
         load_signal(doc, np.zeros(2000), fs=1000)
-        doc.view_model.toggle_annotations()
+        doc.view_model.toggle_plot(PlotType.ANNOTATION)
         QApplication.processEvents()
         docs.append(doc)
     main_window.show()
@@ -1881,7 +1893,7 @@ def test_add_tiers_leaves_the_annotation_plot_alone_if_it_is_shown(
     monkeypatch.setattr(DocumentView, "open_add_tiers", lambda self: None)
     doc = add_document(main_window)
     load_signal(doc, np.zeros(2000), fs=1000)
-    main_window.plot_annotations()
+    main_window.toggle_plot(PlotType.ANNOTATION)
     assert doc.view_model.plot_layout_state.has_annotation()
 
     main_window.add_tiers()
@@ -2005,7 +2017,7 @@ def test_arrange_tiers_leaves_the_annotation_plot_alone_if_it_is_shown(
     stub_tier_dialog(monkeypatch, [TierDisplayState("word", 1)])
     doc = add_document(main_window)
     load_signal(doc, np.zeros(2000), fs=1000)
-    main_window.plot_annotations()
+    main_window.toggle_plot(PlotType.ANNOTATION)
     assert doc.view_model.plot_layout_state.has_annotation()
 
     main_window.arrange_tiers()

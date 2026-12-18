@@ -279,23 +279,17 @@ class DocumentView(QWidget):
                 height += axis_height
             layout.setRowFixedHeight(row_index, height)
 
-    def toggle_wave(self):
-        self.view_model.toggle_wave()
-
-    def toggle_spectrogram(self):
-        self.view_model.toggle_spectrogram()
-
-    def toggle_annotations(self):
-        self.view_model.toggle_annotations()
+    def toggle_plot(self, plot_type: PlotType):
+        self.view_model.toggle_plot(plot_type)
 
     def update_plot_layout(self, layout_state: PlotLayoutState):
         self.clear_plots()
 
-        ordered_plots = sorted(layout_state.plots, key=lambda type: type.value)
+        ordered_plots = layout_state.plots
         row = 0
         row_weights: list[float] = []
-        for plot_type in ordered_plots:
-            is_bottom = plot_type == ordered_plots[-1]
+        for index, plot_type in enumerate(ordered_plots):
+            is_bottom = index == len(ordered_plots) - 1
 
             plots = self.add_plot(row, plot_type, is_bottom)
             self.document_plots.extend(plots)
