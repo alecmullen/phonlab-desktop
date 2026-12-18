@@ -1215,6 +1215,30 @@ def test_the_time_series_toggle_adds_a_pane(main_window: MainWindow):
     assert PlotType.TIME_SERIES in checked_toggles(main_window)
 
 
+def test_the_pane_count_menu_sets_the_number_of_panes(main_window: MainWindow):
+    doc = add_document(main_window)
+    load_signal(doc, np.zeros(1000), 1000)
+    three = main_window.time_series_count_menu.actions()[2]
+
+    three.trigger()
+
+    assert doc.view_model.plot_layout_state.time_series_count() == 3
+    assert main_window.view_model.display_plan.count(PlotType.TIME_SERIES) == 3
+    assert [a.isChecked() for a in main_window.time_series_count_menu.actions()] == [
+        False,
+        False,
+        True,
+        False,
+    ]
+    assert main_window.timeseriesview_action.isChecked()
+
+
+def test_the_pane_count_menu_offers_one_to_four_panes(main_window: MainWindow):
+    texts = [a.text() for a in main_window.time_series_count_menu.actions()]
+
+    assert texts == ["1 pane", "2 panes", "3 panes", "4 panes"]
+
+
 def test_a_layout_change_in_a_document_updates_the_toggles(main_window: MainWindow):
     doc = add_document(main_window)
     load_signal(doc, np.zeros(1000), 1000)

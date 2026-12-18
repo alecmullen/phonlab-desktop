@@ -283,6 +283,9 @@ class DocumentView(QWidget):
     def toggle_plot(self, plot_type: PlotType):
         self.view_model.toggle_plot(plot_type)
 
+    def set_time_series_count(self, count: int):
+        self.view_model.set_time_series_count(count)
+
     def update_plot_layout(self, layout_state: PlotLayoutState):
         self.clear_plots()
 
