@@ -4,8 +4,8 @@ import numpy as np
 
 from core.base.use_case import UseCase
 from core.play_audio.playback_gate import PLAYBACK_GATE
+from core.time_series.entity.time_series import TimeSeries
 from core.track_formants.entity.formant_options import FormantOptions
-from core.track_formants.entity.formant_track import FormantTrack
 from core.track_formants.measure_formants import (
     FORMANT_COLUMNS,
     ORDER_METHODS,
@@ -15,9 +15,11 @@ from core.track_formants.measure_formants import (
 from res.constants import FORMANT_CHUNK_OVERLAP_SEC, FORMANT_CHUNK_SEC
 
 
-class TrackFormants(UseCase[FormantTrack]):
+class TrackFormants(UseCase[TimeSeries]):
     """Track the formants of a whole file, a chunk at a time. Each yielded
-    FormantTrack holds the frames of one chunk, timed from the start of `x`.
+    TimeSeries holds the frames of one chunk, timed from the start of `x`, with a
+    column for each of F1-F4 in Hz, and in `attrs["order"]` the LPC order they
+    were tracked with (none for a method without one).
     Chunks are yielded outward from the one containing `priority_sec`, so the
     part of the file being looked at is measured first. Tracking waits for audio
     playback to end before starting each chunk (a chunk already under way
@@ -64,7 +66,7 @@ class TrackFormants(UseCase[FormantTrack]):
         options: FormantOptions,
         k: int,
         is_last: bool,
-    ) -> FormantTrack:
+    ) -> TimeSeries:
         chunk_start = k * FORMANT_CHUNK_SEC
         chunk_end = chunk_start + FORMANT_CHUNK_SEC
         segment, analysis_start = self._segment(x, fs, k)
@@ -75,8 +77,10 @@ class TrackFormants(UseCase[FormantTrack]):
         sec = np.round(df["sec"].to_numpy(dtype=float) + analysis_start, 6)
         # the last chunk keeps everything to the end of the file
         keep = (sec >= chunk_start) & (is_last | (sec < chunk_end))
-        return FormantTrack(
-            sec[keep],
-            df[FORMANT_COLUMNS].to_numpy(dtype=float)[keep],
-            max(options.order, 0) if options.method in ORDER_METHODS else 0,
+        columns = {
+            name: df[name].to_numpy(dtype=float)[keep] for name in FORMANT_COLUMNS
+        }
+        attrs = (
+            {"order": max(options.order, 0)} if options.method in ORDER_METHODS else {}
         )
+        return TimeSeries(sec[keep], columns, attrs)
