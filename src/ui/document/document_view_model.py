@@ -197,6 +197,15 @@ class DocumentViewModel(ViewModel):
         self._fit_time_series_view_models()
         self.state_changed.emit(self.plot_layout_state)
 
+    def set_time_series_count(self, count: int):
+        """Show `count` time-series panes"""
+        layout = self.plot_layout_state.with_time_series_count(count)
+        if layout == self.plot_layout_state:
+            return
+        self.plot_layout_state = layout
+        self._fit_time_series_view_models()
+        self.state_changed.emit(self.plot_layout_state)
+
     def set_plots(self, plots: Iterable[PlotType]):
         """Show exactly `plots` (at least one), e.g. to carry the display plan
         of another document over to this one."""
