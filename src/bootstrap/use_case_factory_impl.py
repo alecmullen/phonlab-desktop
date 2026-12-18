@@ -50,6 +50,7 @@ from core.settings.save_tier_layout import SaveTierLayout
 from core.spectrogram.compute_sgram import ComputeSpectrogram
 from core.spectrogram.compute_sgram_mmap import ComputeSpectrogramMmap
 from core.time_series.compute_time_series import ComputeTimeSeries
+from core.time_series.preview_time_series_file import PreviewTimeSeriesFile
 from core.time_series.write_time_series_csv import WriteTimeSeriesCsv
 from core.track_formants.track_formants import TrackFormants
 from core.track_formants.warm_up_formants import WarmUpFormantTracking
@@ -94,6 +95,7 @@ class UseCaseFactory:
         self.save_project_layout = SaveProjectLayout()
         self.suggest_talker_names = SuggestTalkerNames()
         self.preview_annotation_table = PreviewAnnotationTable()
+        self.preview_time_series_file = PreviewTimeSeriesFile()
         self.list_tables = ListTables(self.annotation_repository)
         self.read_table = ReadTable(self.annotation_repository)
         self.load_display_plan = LoadDisplayPlan()
@@ -203,6 +205,8 @@ class UseCaseFactory:
             use_case = self.save_project_layout
         if use_case_type is SuggestTalkerNames:
             use_case = self.suggest_talker_names
+        if use_case_type is PreviewTimeSeriesFile:
+            use_case = self.preview_time_series_file
         if use_case_type is PreviewAnnotationTable:
             use_case = self.preview_annotation_table
         if use_case_type is ReadMetadataCsv:

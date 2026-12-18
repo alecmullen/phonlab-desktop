@@ -68,6 +68,7 @@ from core.settings.save_tier_layout import SaveTierLayout
 from core.spectrogram.compute_sgram import ComputeSpectrogram
 from core.spectrogram.compute_sgram_mmap import ComputeSpectrogramMmap
 from core.time_series.compute_time_series import ComputeTimeSeries
+from core.time_series.preview_time_series_file import PreviewTimeSeriesFile
 from core.time_series.write_time_series_csv import WriteTimeSeriesCsv
 from core.track_formants.track_formants import TrackFormants
 from core.track_formants.warm_up_formants import WarmUpFormantTracking
@@ -209,6 +210,7 @@ def make_project_layout_view_model(dir_path: str) -> ProjectLayoutViewModel:
         SaveProjectLayout(),
         SuggestTalkerNames(),
         PreviewAnnotationTable(),
+        PreviewTimeSeriesFile(),
     )
 
 
