@@ -4,9 +4,9 @@ import numpy as np
 import pandas as pd
 import phonlab as phon
 
+from core.time_series.time_series_lock import TIME_SERIES_LOCK
 from core.track_formants.entity.formant_method import FormantMethod
 from core.track_formants.entity.formant_options import FormantOptions
-from core.track_formants.formant_lock import FORMANT_LOCK
 from core.voicing.voiceless_frames import without_voiceless_frames
 from res.constants import FORMANT_LPC_SAMPLE_RATE
 
@@ -32,7 +32,7 @@ def measure_formants(x: np.ndarray, fs: int, options: FormantOptions) -> pd.Data
 def _track(x: np.ndarray, fs: int, options: FormantOptions) -> pd.DataFrame:
     preemph = options.preemphasis
     step, length = options.step, options.length
-    with FORMANT_LOCK:
+    with TIME_SERIES_LOCK:
         match options.method:
             case FormantMethod.IFC:
                 return phon.IFC_formants(
@@ -95,7 +95,7 @@ def with_chosen_order(
     # LPC_formants and RLPC_formants choose with their frame length; TVLP's
     # frames are longer than choose_order() is meant for, so it uses the default
     frame_args = () if options.method == FormantMethod.TVLP else (options.length,)
-    with FORMANT_LOCK:
+    with TIME_SERIES_LOCK:
         prepped, prepped_fs = phon.prep_audio(
             x,
             fs,

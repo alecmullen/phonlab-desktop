@@ -1,7 +1,7 @@
 import phonlab as phon
 
 from core.base.use_case import UseCase
-from core.track_formants.formant_lock import FORMANT_LOCK
+from core.time_series.time_series_lock import TIME_SERIES_LOCK
 
 
 class WarmUpFormantTracking(UseCase[None]):
@@ -9,6 +9,6 @@ class WarmUpFormantTracking(UseCase[None]):
     which otherwise delays the first formant tracking of a session by seconds."""
 
     def __call__(self):
-        with FORMANT_LOCK:
+        with TIME_SERIES_LOCK:
             phon.ifc_warmup_numba(verbose=False)
         yield None

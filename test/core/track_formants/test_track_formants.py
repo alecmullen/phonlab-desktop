@@ -8,12 +8,12 @@ import pytest
 import core.track_formants.measure_formants as measure_formants_module
 import core.track_formants.track_formants as track_formants_module
 from core.play_audio.playback_gate import PLAYBACK_GATE
+from core.time_series.time_series_lock import TIME_SERIES_LOCK
 from core.track_formants.entity.formant_method import FormantMethod
 from core.track_formants.entity.formant_options import (
     FormantOptions,
     FormantSpeakerType,
 )
-from core.track_formants.formant_lock import FORMANT_LOCK
 from core.track_formants.track_formants import TrackFormants
 
 FS = 1000
@@ -38,7 +38,7 @@ def ifc_calls(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
     ) -> pd.DataFrame:
         calls.append(
             {"start": x[0] if len(x) else None, "fs": fs, "preemph": preemph,
-             "speaker": speaker, "locked": FORMANT_LOCK.locked()}
+             "speaker": speaker, "locked": TIME_SERIES_LOCK.locked()}
         )  # fmt: skip
         sec = np.arange(0.01, len(x) / fs - 0.02, 0.01)
         start = x[0] if len(x) else 0.0
