@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from enum import Enum
 
-WHITESPACE = " "  # as a delimiter: any run of spaces
+from core.text_table.delimited_text import WHITESPACE
 
 
 class ColumnRole(Enum):
