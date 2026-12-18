@@ -4,7 +4,7 @@ import pyqtgraph as pg
 from PyQt6.QtCore import QPointF, pyqtSlot
 from PyQt6.QtWidgets import QWidget
 
-from res.constants import MEL_AXIS_TICKS_HZ
+from res.constants import FORMANT_STEP_SEC, MEL_AXIS_TICKS_HZ
 from ui.base.state import State
 from ui.common.context_menu_hint import ContextMenuHintAction
 from ui.common.document_plot import DocumentPlot
@@ -114,8 +114,31 @@ class SpectrogramPlot(DocumentPlot):
         return float(phon.mel_to_Hz(y)) if self.is_mel else y
 
     def status_text(self, view_point: QPointF) -> str:
-        """The frequency under the mouse"""
-        return self.tr("frequency: {:.0f} Hz").format(self.to_hz(view_point.y()))
+        """The frequency under the mouse, and the formants at that time if they are
+        showing"""
+        text = self.tr("frequency: {:.0f} Hz").format(self.to_hz(view_point.y()))
+        formants = self.formants_at(view_point.x())
+        if formants:
+            text += "; " + ", ".join(
+                self.tr("F{} {:.0f} Hz").format(n, hz) for n, hz in formants
+            )
+        return text
+
+    def formants_at(self, t: float) -> list[tuple[int, float]]:
+        """The formants (number, Hz) measured in the frame nearest time `t`, if
+        that frame is within a frame step of `t`"""
+        sec = self.formant_track.sec
+        if len(sec) == 0:
+            return []
+        i = int(np.argmin(np.abs(sec - t)))
+        step = float(np.median(np.diff(sec))) if len(sec) > 1 else 0.0
+        if abs(sec[i] - t) > max(step, FORMANT_STEP_SEC):
+            return []
+        return [
+            (n, float(hz))
+            for n, hz in enumerate(self.formant_track.formants[i], start=1)
+            if np.isfinite(hz)
+        ]
 
     def plot_formants(self, track: FormantTrackState):
         """Draw F1-F4 as red dots; frames without a measurement are skipped."""
