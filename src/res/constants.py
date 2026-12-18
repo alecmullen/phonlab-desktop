@@ -123,6 +123,10 @@ FORMANT_VOICING_THRESHOLD = 0.5
 F0_MIN_HZ = 63
 F0_MAX_HZ = 400
 F0_STEP_SEC = 0.005
+# Usual names for the time column of a time-series file, in lower case
+TIME_COLUMN_NAMES = ("sec", "secs", "seconds", "time", "times", "t")
+# How far past the end of the audio the times of a time-series file may go
+TIME_SERIES_DURATION_SLACK = 1.05
 FORMANT_DOCS = {
     "ifc": "acoustphon.html#phonlab.IFC_formants",
     "lpc": "acoustphon.html#phonlab.LPC_formants",
