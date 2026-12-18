@@ -92,3 +92,35 @@ def test_an_error_is_shown(qtbot):  # noqa: ANN001
 
 def test_status_text_is_empty_without_data(qtbot):  # noqa: ANN001
     assert make_time_series_view_model().status_text(0.5) == ""
+
+
+def computed_view_model() -> TimeSeriesViewModel:
+    view_model = make_time_series_view_model()
+    view_model.set_audio(tone(), FS)
+    view_model.choose_source(GET_F0)
+    run_job(view_model)
+    return view_model
+
+
+def test_every_column_of_the_source_is_available(qtbot):  # noqa: ANN001
+    assert computed_view_model().state.available == ("f0", "rms", "c", "HNR")
+
+
+def test_set_columns_shows_them_in_the_sources_order(qtbot):  # noqa: ANN001
+    view_model = computed_view_model()
+
+    view_model.set_columns(["HNR", "f0", "nonesuch"])
+
+    assert [trace.name for trace in view_model.state.traces] == ["f0", "HNR"]
+    assert view_model.status_text(0.5).startswith("f0: 1")
+    assert "HNR: " in view_model.status_text(0.5)
+
+
+def test_measuring_again_keeps_the_columns_chosen(qtbot):  # noqa: ANN001
+    view_model = computed_view_model()
+    view_model.set_columns(["rms"])
+
+    view_model.choose_source(TimeSeriesSourceState("get_f0", step=0.01))
+    run_job(view_model)
+
+    assert [trace.name for trace in view_model.state.traces] == ["rms"]
