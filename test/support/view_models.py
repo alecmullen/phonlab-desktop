@@ -82,6 +82,7 @@ from ui.metadata_import.state.metadata_import_state import InformationTarget
 from ui.project_layout.project_layout_view_model import ProjectLayoutViewModel
 from ui.spectral_slice.spectral_slice_view_model import SpectralSliceViewModel
 from ui.spectrogram.spectrogram_view_model import SpectrogramViewModel
+from ui.time_series.time_series_view_model import TimeSeriesViewModel
 from ui.waveform.audio_wave_view_model import AudioWaveViewModel
 from ui.word_import.word_import_view_model import WordImportViewModel
 
@@ -142,6 +143,8 @@ class StubViewModelFactory(ViewModelFactory):
             view_model = make_database_view_model(*args, **kwargs)
         elif view_model_type is SpectralSliceViewModel:
             view_model = SpectralSliceViewModel(make_spectrogram_view_model())
+        elif view_model_type is TimeSeriesViewModel:
+            view_model = TimeSeriesViewModel()
         else:
             raise TypeError(f"No stub provided for {view_model_type!s}")
         return cast(T, view_model)
