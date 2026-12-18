@@ -24,6 +24,8 @@ PLOT_ROW_WEIGHT = {
     PlotType.ANNOTATION: 50,
     PlotType.TIME_SERIES: 60,
 }
+# The most time-series panes a document offers to show
+MAX_TIME_SERIES_PANES = 4
 
 # -- Document Plot --
 LEFT_AXIS_WIDTH = 70
