@@ -9,13 +9,20 @@ class PlotType(Enum):
     WAVEFORM = 1
     SPECTROGRAM = 2
     ANNOTATION = 3
+    TIME_SERIES = 4
 
 
-# The order plots are shown in, top to bottom
-DISPLAY_ORDER = (PlotType.WAVEFORM, PlotType.SPECTROGRAM, PlotType.ANNOTATION)
+# The order plots are shown in, top to bottom. Time-series panes come between the
+# spectrogram and the annotation.
+DISPLAY_ORDER = (
+    PlotType.WAVEFORM,
+    PlotType.SPECTROGRAM,
+    PlotType.TIME_SERIES,
+    PlotType.ANNOTATION,
+)
 
-# The kinds of plot that may be shown more than once (none yet)
-REPEATABLE: frozenset[PlotType] = frozenset()
+# The kinds of plot that may be shown more than once
+REPEATABLE: frozenset[PlotType] = frozenset({PlotType.TIME_SERIES})
 
 
 def ordered_plots(plots: Iterable[PlotType]) -> tuple[PlotType, ...]:
@@ -64,6 +71,9 @@ class PlotLayoutState(State):
 
     def has_annotation(self) -> bool:
         return self.has(PlotType.ANNOTATION)
+
+    def time_series_count(self) -> int:
+        return self.plots.count(PlotType.TIME_SERIES)
 
     def toggled(self, plot_type: PlotType) -> "PlotLayoutState":
         """This layout with `plot_type` added if it is not shown, else with every

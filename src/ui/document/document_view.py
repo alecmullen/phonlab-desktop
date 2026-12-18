@@ -50,6 +50,7 @@ from ui.document.state.select_state import SelectState
 from ui.document.state.status_message_state import StatusMessageState
 from ui.main.state.audio_open_options import AudioOpenOptionsState
 from ui.spectrogram.spectrogram_plot import SpectrogramPlot
+from ui.time_series.time_series_plot import TimeSeriesPlot
 from ui.waveform.audio_wave_plot import AudioWavePlot
 from ui.waveform.state.audio_wave_action import (
     AudioFilterAction,
@@ -289,10 +290,15 @@ class DocumentView(QWidget):
         ordered_plots = layout_state.plots
         row = 0
         row_weights: list[float] = []
+        time_series_index = 0
         for index, plot_type in enumerate(ordered_plots):
             is_bottom = index == len(ordered_plots) - 1
 
-            plots = self.add_plot(row, plot_type, is_bottom)
+            if plot_type == PlotType.TIME_SERIES:
+                plots = self._add_time_series_plot(row, time_series_index, is_bottom)
+                time_series_index += 1
+            else:
+                plots = self.add_plot(row, plot_type, is_bottom)
             self.document_plots.extend(plots)
             if self.first_plot is None:
                 self.first_plot = plots[0]
@@ -334,6 +340,22 @@ class DocumentView(QWidget):
             self.graphics_widget.addItem(annot_plot, row=row, col=0)
             annot_plot.show()
             return [annot_plot]
+        # Time-series panes are numbered, so they have their own method
+        raise ValueError(f"add_plot cannot add {plot_type}")
+
+    def _add_time_series_plot(
+        self, row: int, index: int, is_bottom: bool
+    ) -> list[pg.PlotItem]:
+        """Add the row of time-series pane `index` (counting from the top)"""
+        plot = TimeSeriesPlot(
+            view_model=self.view_model.time_series_view_models[index],
+            linked_plot=self.first_plot,
+            is_bottom_plot=is_bottom,
+        )
+        self.add_shared_context_menu_actions(plot.getViewBox())
+        self.graphics_widget.addItem(plot, row=row, col=0)
+        plot.show()
+        return [plot]
 
     def _add_waveform_plots(self, row: int, is_bottom: bool) -> list[pg.PlotItem]:
         """Add one waveform row for channel 0, plus a second row for
