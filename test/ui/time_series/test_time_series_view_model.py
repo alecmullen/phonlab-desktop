@@ -3,8 +3,11 @@ import pytest
 from support.job_manager import FakeJobManager
 from support.view_models import make_time_series_view_model
 
+from core.time_series.entity.series_format import SeriesFormat
+from core.time_series.entity.time_series_file import TimeSeriesFile
 from ui.time_series.state.time_series_state import (
     TimeSeriesExported,
+    TimeSeriesFileState,
     TimeSeriesSourceState,
 )
 from ui.time_series.time_series_view_model import COMPUTE_KEY, TimeSeriesViewModel
@@ -182,5 +185,72 @@ def test_export_writes_the_data_and_tells_of_a_new_folder(qtbot, tmp_path):  # n
     view_model.set_recording("/rec/s01.wav", {"get_f0": str(tmp_path)})
     emitted.clear()
     view_model.export_csv(str(path))
+
+    assert emitted == []
+
+
+def write_track(tmp_path) -> str:  # noqa: ANN001
+    path = tmp_path / "s1_f0.txt"
+    path.write_text("100 0.0\n110 0.5\n120 0.9\n")
+    return str(path)
+
+
+def test_a_file_source_is_read_and_its_first_column_shown(qtbot, tmp_path):  # noqa: ANN001
+    view_model = make_time_series_view_model()
+    view_model.set_audio(tone(), FS)  # 1 s, too short for col1 to be the time
+    path = write_track(tmp_path)
+
+    view_model.choose_source(TimeSeriesSourceState("", path))
+
+    assert not view_model.state.is_loading
+    assert (
+        view_model.state.source is not None
+        and view_model.state.source.label == "s1_f0.txt"
+    )
+    assert view_model.state.available == ("col1",)  # col2 is the time
+    assert view_model.series.sec.tolist() == [0.0, 0.5, 0.9]
+
+
+def test_a_project_file_is_read_as_the_project_says(qtbot, tmp_path):  # noqa: ANN001
+    view_model = make_time_series_view_model()
+    path = write_track(tmp_path)
+    view_model.files = {
+        path: TimeSeriesFile("pitch", path, SeriesFormat(" ", 0, ("f0", "t"), 1))
+    }
+
+    assert view_model.data_files() == [TimeSeriesFileState("pitch", path)]
+    view_model.choose_source(TimeSeriesSourceState("pitch", path))
+
+    assert [trace.name for trace in view_model.state.traces] == ["f0"]
+
+
+def test_a_file_that_cannot_be_read_says_why(qtbot, tmp_path):  # noqa: ANN001
+    view_model = make_time_series_view_model()
+
+    view_model.choose_source(TimeSeriesSourceState("", str(tmp_path / "missing.txt")))
+
+    assert view_model.state.error
+
+
+def test_a_files_voiceless_frames_are_found_in_the_audio(qtbot, tmp_path):  # noqa: ANN001
+    view_model = make_time_series_view_model()
+    view_model.set_audio(tone(), FS)
+    source = TimeSeriesSourceState("", write_track(tmp_path), voiced_only=True)
+
+    view_model.choose_source(source)
+    assert view_model.state.is_loading
+    run_job(view_model)
+
+    assert view_model.state.source == source
+    assert len(view_model.state.traces[0].values) == 3
+
+
+def test_new_audio_does_not_read_a_file_again(qtbot, tmp_path):  # noqa: ANN001
+    view_model = make_time_series_view_model()
+    view_model.choose_source(TimeSeriesSourceState("", write_track(tmp_path)))
+    emitted = []
+    view_model.subscribe(emitted.append)
+
+    view_model.set_audio(tone(), FS)
 
     assert emitted == []

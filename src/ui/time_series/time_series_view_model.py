@@ -1,3 +1,4 @@
+from collections.abc import Generator
 from dataclasses import replace
 from pathlib import Path
 
@@ -6,6 +7,10 @@ from PyQt6.QtCore import pyqtSlot
 
 from core.time_series.compute_time_series import ComputeTimeSeries
 from core.time_series.entity.time_series import TimeSeries
+from core.time_series.entity.time_series_file import TimeSeriesFile
+from core.time_series.list_time_series_files import ListTimeSeriesFiles
+from core.time_series.mask_voiceless_frames import MaskVoicelessFrames
+from core.time_series.read_time_series_file import ReadTimeSeriesFile
 from core.time_series.time_series_functions import (
     DEFAULT_COLUMNS,
     TIME_SERIES_FUNCTIONS,
@@ -14,6 +19,7 @@ from core.time_series.write_time_series_csv import WriteTimeSeriesCsv
 from ui.base.view_model import ViewModel
 from ui.time_series.state.time_series_state import (
     TimeSeriesExported,
+    TimeSeriesFileState,
     TimeSeriesSourceState,
     TimeSeriesState,
     to_time_series_options,
@@ -24,17 +30,24 @@ COMPUTE_KEY = "compute_time_series"
 
 
 class TimeSeriesViewModel(ViewModel):
-    """The data of one time-series pane: where it comes from, and the audio a
-    phonlab function is run on. Until a source is chosen, the pane is empty."""
+    """The data of one time-series pane: where it comes from (a phonlab function run
+    on the audio, or a file), and the audio. Until a source is chosen, the pane is
+    empty."""
 
     def __init__(
         self,
         compute_time_series: ComputeTimeSeries,
         write_time_series_csv: WriteTimeSeriesCsv,
+        read_time_series_file: ReadTimeSeriesFile,
+        mask_voiceless_frames: MaskVoicelessFrames,
+        list_time_series_files: ListTimeSeriesFiles,
     ):
         super().__init__()
         self.compute_time_series_use_case = compute_time_series
         self.write_time_series_csv_use_case = write_time_series_csv
+        self.read_time_series_file_use_case = read_time_series_file
+        self.mask_voiceless_frames_use_case = mask_voiceless_frames
+        self.list_time_series_files_use_case = list_time_series_files
         self.state = TimeSeriesState()
         self.series = TimeSeries()
         self.shown: list[str] = []
@@ -44,6 +57,11 @@ class TimeSeriesViewModel(ViewModel):
         # exported to
         self.audio_path: str | None = None
         self.export_folders: dict[str, str] = {}
+        # The project and the recording's name in it, if it is in a project
+        self.project_dir: str | None = None
+        self.file_stem: str | None = None
+        # The recording's files of time-series data, by path
+        self.files: dict[str, TimeSeriesFile] | None = None
 
     @staticmethod
     def function_names() -> list[str]:
@@ -59,19 +77,62 @@ class TimeSeriesViewModel(ViewModel):
         if x is self.x and fs == self.fs:
             return
         self.x, self.fs = x, fs
-        if self.state.source is not None:
-            self._compute(self.state.source)
+        source = self.state.source
+        # A file's data needs the audio only to find its voiceless frames
+        if source is not None and (not source.is_file or source.voiced_only):
+            self._compute(source)
 
     def choose_source(self, source: TimeSeriesSourceState):
         self._compute(source)
 
+    def data_files(self) -> list[TimeSeriesFileState]:
+        """The recording's files of time-series data, as the project knows them"""
+        if self.files is None:
+            files = (
+                self.list_time_series_files_use_case(self.project_dir, self.file_stem)
+                if self.project_dir is not None and self.file_stem is not None
+                else []
+            )
+            self.files = {file.path: file for file in files}
+        return [TimeSeriesFileState(f.kind, f.path) for f in self.files.values()]
+
     def _compute(self, source: TimeSeriesSourceState):
         self._emit(TimeSeriesState(source=source, is_loading=True))
+        if source.is_file:
+            self._read(source)
+            return
         if self.x is None:
             return  # measured once the audio comes (set_audio)
         task = self.compute_time_series_use_case(
             source.name, self.x, self.fs, to_time_series_options(source)
         )
+        self._launch(source, task)
+
+    def _read(self, source: TimeSeriesSourceState):
+        """Read a file's data, as the project reads its kind of file, and find its
+        voiceless frames if asked"""
+        file = (self.files or {}).get(source.path)
+        duration = len(self.x) / self.fs if self.x is not None and self.fs else None
+        try:
+            series = self.read_time_series_file_use_case(
+                source.path, file.series_format if file else None, duration
+            )
+        except (ValueError, OSError) as err:
+            self._emit(TimeSeriesState(source=source, error=str(err)))
+            return
+        if not source.voiced_only:
+            self._set_series(source, series)
+        elif self.x is not None:
+            task = self.mask_voiceless_frames_use_case(
+                series, self.x, self.fs, to_time_series_options(source)
+            )
+            self._launch(source, task)
+        # else masked once the audio comes (set_audio)
+
+    def _launch(
+        self, source: TimeSeriesSourceState, task: Generator[TimeSeries, None, None]
+    ):
+        """Get the source's data in the background"""
 
         @pyqtSlot(object)
         def on_success(series: TimeSeries):
@@ -110,9 +171,18 @@ class TimeSeriesViewModel(ViewModel):
         self.shown = [name for name in self.series.names if name in names]
         self._emit(to_time_series_state(source, self.series, self.shown))
 
-    def set_recording(self, audio_path: str | None, export_folders: dict[str, str]):
+    def set_recording(
+        self,
+        audio_path: str | None,
+        export_folders: dict[str, str],
+        project_dir: str | None = None,
+        file_stem: str | None = None,
+    ):
         self.audio_path = audio_path
         self.export_folders = export_folders
+        if (project_dir, file_stem) != (self.project_dir, self.file_stem):
+            self.project_dir, self.file_stem = project_dir, file_stem
+            self.files = None  # listed again when asked
 
     def default_export_path(self) -> str:
         """The recording's name with `.csv`, in the folder this kind of data was last

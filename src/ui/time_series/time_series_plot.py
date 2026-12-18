@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import numpy as np
 import pyqtgraph as pg
 from PyQt6.QtCore import QPointF, Qt, pyqtSlot
@@ -134,9 +136,26 @@ class TimeSeriesPlot(DocumentPlot):
         for name in self.view_model.function_names():
             action = QAction(f"phon.{name}…", menu)
             action.setCheckable(True)
-            action.setChecked(current is not None and current.name == name)
+            action.setChecked(
+                current is not None and not current.is_file and current.name == name
+            )
             action.triggered.connect(lambda _=False, n=name: self.choose_function(n))
             menu.addAction(action)
+        menu.addSeparator()
+        # The recording's own files of data, then any file
+        for file in self.view_model.data_files():
+            action = QAction(f"{file.kind}: {Path(file.path).name}", menu)
+            action.setCheckable(True)
+            action.setChecked(current is not None and current.path == file.path)
+            action.triggered.connect(
+                lambda _=False, f=file: self.view_model.choose_source(
+                    TimeSeriesSourceState(f.kind, f.path)
+                )
+            )
+            menu.addAction(action)
+        from_file = QAction(self.tr("From file…"), menu)
+        from_file.triggered.connect(self.open_file)
+        menu.addAction(from_file)
         menu.addSeparator()
         multichannel = QAction(self.tr("Multichannel data (coming later)"), menu)
         multichannel.setEnabled(False)
@@ -153,12 +172,25 @@ class TimeSeriesPlot(DocumentPlot):
         current = self.state.source
         start = (
             current
-            if current is not None and current.name == name
+            if current is not None and not current.is_file and current.name == name
             else TimeSeriesSourceState(name)
         )
         source = F0SettingsDialog.get_settings(start)
         if source is not None:
             self.view_model.choose_source(source)
+
+    @pyqtSlot()
+    def open_file(self):
+        """Choose any file of time-series data; how it reads is worked out from it"""
+        audio_path = self.view_model.audio_path
+        path, _ = QFileDialog.getOpenFileName(
+            None,
+            self.tr("Open time-series data"),
+            str(Path(audio_path).parent) if audio_path else "",
+            self.tr("Data files (*.csv *.txt *.tsv *.dat);;All files (*)"),
+        )
+        if path:
+            self.view_model.choose_source(TimeSeriesSourceState("", path))
 
     @pyqtSlot()
     def open_columns_dialog(self):

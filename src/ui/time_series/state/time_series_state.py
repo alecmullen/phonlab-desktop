@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 
@@ -16,11 +17,13 @@ from ui.base.state import State
 @dataclass(frozen=True)
 class TimeSeriesSourceState(State):
     """Where a time-series pane takes its data from: the phonlab function `name`
-    run on the recording. `f0_min`, `f0_max` (Hz) and `step` (s) are the settings
-    of phon.get_f0. With `voiced_only`, frames phon.VAD() finds voiceless are
-    blank."""
+    run on the recording, or with a `path`, a file of data, `name` then being its
+    kind of file in the project (empty for any other file). `f0_min`, `f0_max` (Hz)
+    and `step` (s) are the settings of phon.get_f0; VAD looks for voicing in the
+    same range. With `voiced_only`, frames phon.VAD() finds voiceless are blank."""
 
     name: str
+    path: str = ""
     f0_min: int = F0_MIN_HZ
     f0_max: int = F0_MAX_HZ
     step: float = F0_STEP_SEC
@@ -28,8 +31,21 @@ class TimeSeriesSourceState(State):
     voicing_threshold: float = FORMANT_VOICING_THRESHOLD
 
     @property
+    def is_file(self) -> bool:
+        return bool(self.path)
+
+    @property
     def label(self) -> str:
-        return f"phon.{self.name}"
+        return Path(self.path).name if self.is_file else f"phon.{self.name}"
+
+
+@dataclass(frozen=True)
+class TimeSeriesFileState(State):
+    """A file of time-series data that goes with the recording, of the kind of file
+    `kind` in the project"""
+
+    kind: str
+    path: str
 
 
 def to_time_series_options(source: TimeSeriesSourceState) -> TimeSeriesOptions:
