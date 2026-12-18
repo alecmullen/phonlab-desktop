@@ -53,6 +53,7 @@ from ui.main.state.audio_open_options import AudioOpenOptionsState, ChannelMode
 from ui.spectral_slice.state.spectral_slice_action import SpectralSliceAction
 from ui.spectrogram.spectrogram_view_model import SpectrogramViewModel
 from ui.spectrogram.state.audio_prepped import AudioPrepped
+from ui.spectrogram.state.formant_settings import FormantSettingsState
 from ui.time_series.state.time_series_state import (
     TimeSeriesExported,
     TimeSeriesPlanEntry,
@@ -279,8 +280,21 @@ class DocumentViewModel(ViewModel):
         if isinstance(model, TimeSeriesExported):
             self.state_changed.emit(model)
         elif isinstance(model, TimeSeriesSourceChosen):
-            entries = tuple(vm.plan_entry() for vm in self.time_series_view_models)
-            self.state_changed.emit(TimeSeriesPlanState(entries))
+            self.state_changed.emit(
+                TimeSeriesPlanState(self.time_series_plan_entries())
+            )
+
+    def time_series_plan_entries(self) -> tuple[TimeSeriesPlanEntry | None, ...]:
+        """The kind of source of each pane shown, top to bottom"""
+        return tuple(vm.plan_entry() for vm in self.time_series_view_models)
+
+    def track_formants(self, settings: FormantSettingsState):
+        """Show formants tracked with `settings`, once the audio is ready"""
+        self.spectrogram_view_model.track_formants(settings)
+
+    def shown_formant_settings(self) -> FormantSettingsState | None:
+        """The settings of the formants shown, or None if none are"""
+        return self.spectrogram_view_model.shown_formant_settings()
 
     def set_time_series_plan(self, plan: tuple[TimeSeriesPlanEntry | None, ...]):
         """Start each pane with no source yet with the kind of source in `plan`"""

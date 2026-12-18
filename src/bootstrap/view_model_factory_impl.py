@@ -41,6 +41,7 @@ from core.project_layout.suggest_talker_names import SuggestTalkerNames
 from core.read_tiers.preview_annotation_table import PreviewAnnotationTable
 from core.save_audio.save_audio import SaveAudio
 from core.settings.export_folders import LoadExportFolders, SaveExportFolders
+from core.settings.formant_layout import LoadFormantLayout, SaveFormantLayout
 from core.settings.load_display_plan import LoadDisplayPlan
 from core.settings.load_tier_layout import LoadTierLayout
 from core.settings.save_display_plan import SaveDisplayPlan
@@ -289,6 +290,8 @@ class ViewModelFactoryImpl(ViewModelFactory):
             use_case_factory.provide(SaveExportFolders),
             use_case_factory.provide(LoadTimeSeriesPlan),
             use_case_factory.provide(SaveTimeSeriesPlan),
+            use_case_factory.provide(LoadFormantLayout),
+            use_case_factory.provide(SaveFormantLayout),
             use_case_factory.provide(WarmUpFormantTracking),
             lambda dir_path: self.get_use_case_factory(dir_path).provide(
                 AddProjectFiles
