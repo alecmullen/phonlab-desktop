@@ -43,6 +43,7 @@ from core.project_layout.suggest_talker_names import SuggestTalkerNames
 from core.read_tiers.preview_annotation_table import PreviewAnnotationTable
 from core.save_audio.save_audio import SaveAudio
 from core.settings.export_folders import LoadExportFolders, SaveExportFolders
+from core.settings.formant_layout import LoadFormantLayout, SaveFormantLayout
 from core.settings.load_display_plan import LoadDisplayPlan
 from core.settings.load_tier_layout import LoadTierLayout
 from core.settings.save_display_plan import SaveDisplayPlan
@@ -81,6 +82,8 @@ class UseCaseFactory:
         self.save_export_folders = SaveExportFolders()
         self.load_time_series_plan = LoadTimeSeriesPlan()
         self.save_time_series_plan = SaveTimeSeriesPlan()
+        self.load_formant_layout = LoadFormantLayout()
+        self.save_formant_layout = SaveFormantLayout()
         self.warm_up_formants = WarmUpFormantTracking()
         self.compute_sgram = ComputeSpectrogram()
         self.compute_sgram_mmap = ComputeSpectrogramMmap()
@@ -174,6 +177,10 @@ class UseCaseFactory:
             use_case = self.load_time_series_plan
         if use_case_type is SaveTimeSeriesPlan:
             use_case = self.save_time_series_plan
+        if use_case_type is LoadFormantLayout:
+            use_case = self.load_formant_layout
+        if use_case_type is SaveFormantLayout:
+            use_case = self.save_formant_layout
         if use_case_type is WarmUpFormantTracking:
             use_case = self.warm_up_formants
         if use_case_type is ComputeSpectrogram:

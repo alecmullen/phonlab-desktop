@@ -9,6 +9,8 @@ TIER_ORDER_KEY = "tier_order"
 TIER_FONTS_KEY = "tier_fonts"
 # Where each kind of time-series data was last exported to
 EXPORT_FOLDERS_KEY = "export_folders"
+# The formant tracking settings a project opens with, if any
+FORMANTS_KEY = "formants"
 # The source of each time-series pane, top to bottom
 TIME_SERIES_PLAN_KEY = "time_series"
 
@@ -183,8 +185,10 @@ WORD_EXAMPLE_UNMATCHED = 8  # unmatched words shown in the word table dialog
 
 # -- Toolbar --
 # Dark text in light and dark mode alike, and a clear look for a view that is on
+# Only the view toggles (buttons with the property `viewToggle`) are drawn as
+# buttons; icon buttons keep the platform's look
 TOOLBAR_STYLE = """
-QToolBar QToolButton {
+QToolBar QToolButton[viewToggle="true"] {
     color: #1a1a1a;
     background: #f2f2f2;
     border: 1px solid #b8b8b8;
@@ -192,13 +196,19 @@ QToolBar QToolButton {
     padding: 2px 6px;
     margin: 1px;
 }
-QToolBar QToolButton:hover { background: #e2e2e2; }
-QToolBar QToolButton:checked {
+QToolBar QToolButton[viewToggle="true"]:hover { background: #e2e2e2; }
+QToolBar QToolButton[viewToggle="true"]:checked {
     color: #000000;
     background: #bcd6f7;
     border-color: #2f6fc4;
 }
-QToolBar QToolButton:disabled { color: #8c8c8c; }
+QToolBar QToolButton[viewToggle="true"]:disabled { color: #8c8c8c; }
+QToolBar QToolButton[viewToggle="true"][popupMode="1"] { padding-right: 16px; }
+QToolBar QToolButton[viewToggle="true"]::menu-button {
+    border-left: 1px solid #b8b8b8;
+    width: 14px;
+}
+QToolBar QToolButton[viewToggle="true"]::menu-arrow { width: 7px; height: 7px; }
 QToolBar QToolButton[popupMode="1"] { padding-right: 18px; }
 QToolBar QToolButton::menu-button {
     border-left: 1px solid #b8b8b8;

@@ -899,6 +899,36 @@ def test_prep_audio_drops_the_formants_of_the_audio_it_replaces(
     assert any(isinstance(s, FormantTrackState) and len(s.sec) == 0 for s in received)
 
 
+def test_formants_asked_for_before_the_audio_is_ready_are_tracked_once_it_is(
+    qtbot: QtBot, fake_job_manager: type[FakeJobManager]
+):
+    track_formants = mock_use_case(TrackFormants)
+    view_model = make_spectrogram_view_model(track_formants=track_formants)
+    settings = FormantSettingsState(FormantMethodState.LPC)
+
+    view_model.track_formants(settings)
+    assert view_model.shown_formant_settings() is None
+    view_model.prep_audio(np.zeros(1000), 1000)
+    view_model.job_managers["prep_audio"].jobs[0].on_success(
+        {0: AudioSignal(np.zeros(2000), 2000)}
+    )
+
+    assert track_formants.called
+    assert view_model.shown_formant_settings() == settings
+
+
+def test_cleared_formants_are_not_shown(
+    qtbot: QtBot, fake_job_manager: type[FakeJobManager]
+):
+    view_model = make_formant_view_model()
+    view_model.track_formants(FormantSettingsState())
+    assert view_model.shown_formant_settings() == FormantSettingsState()
+
+    view_model.clear_formants()
+
+    assert view_model.shown_formant_settings() is None
+
+
 def test_a_new_sample_rate_for_the_spectrogram_keeps_the_formants(
     qtbot: QtBot, fake_job_manager: type[FakeJobManager]
 ):

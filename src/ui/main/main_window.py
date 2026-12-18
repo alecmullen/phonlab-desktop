@@ -468,6 +468,11 @@ class MainWindow(QMainWindow):
         time_series_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         time_series_button.setToolButtonStyle(toolbar.toolButtonStyle())
         toolbar.addWidget(time_series_button)
+        for action, _ in self.view_toggles:
+            button = toolbar.widgetForAction(action)
+            if button is not None:
+                button.setProperty("viewToggle", True)
+        time_series_button.setProperty("viewToggle", True)
         toolbar.addAction(self.viewall_action)
         toolbar.addAction(self.recenter_action)
 
@@ -1281,6 +1286,8 @@ class MainWindow(QMainWindow):
             self.apply_tier_display(doc_view_model)
             doc_view_model.set_export_folders(self.view_model.export_folders)
             doc_view_model.set_time_series_plan(self.view_model.time_series_plan)
+            if self.view_model.formant_settings is not None:
+                doc_view_model.track_formants(self.view_model.formant_settings)
             doc = DocumentView(doc_view_model)
             doc.origin_name = (
                 Path(file_stem).name if channel_files else Path(audio_file).name
@@ -1484,6 +1491,16 @@ class MainWindow(QMainWindow):
             doc.open_save_textgrid()
 
     def save_window_layout(self):
+        # The panes saved are the ones shown now, with the sources they show
+        doc = self.get_current_document()
+        if doc:
+            self.view_model.set_display_plan(doc.view_model.plot_layout_state.plots)
+            self.view_model.set_time_series_plan(
+                doc.view_model.time_series_plan_entries()
+            )
+            self.view_model.set_formant_settings(
+                doc.view_model.shown_formant_settings()
+            )
         try:
             self.view_model.save_window_layout()
         except (OSError, ValueError) as err:

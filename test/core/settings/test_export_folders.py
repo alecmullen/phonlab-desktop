@@ -10,16 +10,32 @@ def test_load_is_empty_without_a_project_file(tmp_path: Path):
 
 
 def test_saved_folders_load_again_and_keep_the_rest_of_the_file(tmp_path: Path):
-    SaveDisplayPlan()(["waveform"], str(tmp_path))
+    project = tmp_path / "project"
+    project.mkdir()
+    SaveDisplayPlan()(["waveform"], str(project))
+    folders = {
+        "get_f0": str(project / "out" / "f0"),
+        "pitch": str(tmp_path / "elsewhere"),
+    }
 
-    SaveExportFolders()({"get_f0": "/data/f0"}, str(tmp_path))
+    SaveExportFolders()(folders, str(project))
 
-    assert LoadExportFolders()(str(tmp_path)) == {"get_f0": "/data/f0"}
-    with open(tmp_path / "phonlab.toml", "rb") as f:
+    assert LoadExportFolders()(str(project)) == folders
+    with open(project / "phonlab.toml", "rb") as f:
         assert tomllib.load(f)["display"] == {
             "plan": ["waveform"],
-            "export_folders": {"get_f0": "/data/f0"},
+            "export_folders": {"get_f0": "out/f0", "pitch": "../elsewhere"},
         }
+
+
+def test_folders_are_found_where_the_project_has_moved(tmp_path: Path):
+    (tmp_path / "old").mkdir()
+    SaveExportFolders()({"get_f0": str(tmp_path / "old" / "f0")}, str(tmp_path / "old"))
+    (tmp_path / "old").rename(tmp_path / "new")
+
+    assert LoadExportFolders()(str(tmp_path / "new")) == {
+        "get_f0": str(tmp_path / "new" / "f0")
+    }
 
 
 def test_load_skips_what_is_not_a_folder(tmp_path: Path):

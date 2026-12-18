@@ -17,6 +17,7 @@ from core.project_layout.entity.project_file import ProjectFile
 from core.settings.app_settings import settings
 from core.settings.entity.tier_layout import TierLayout
 from core.settings.export_folders import LoadExportFolders, SaveExportFolders
+from core.settings.formant_layout import LoadFormantLayout, SaveFormantLayout
 from core.settings.load_display_plan import LoadDisplayPlan
 from core.settings.load_tier_layout import LoadTierLayout
 from core.settings.save_display_plan import SaveDisplayPlan
@@ -33,6 +34,11 @@ from ui.main.state.openable_file import OpenableFile
 from ui.main.state.project_import_state import (
     ProjectImportState,
     to_project_import_state,
+)
+from ui.spectrogram.state.formant_settings import (
+    FormantSettingsState,
+    from_formant_dict,
+    to_formant_dict,
 )
 from ui.time_series.state.time_series_state import (
     TimeSeriesPlanEntry,
@@ -54,6 +60,8 @@ class MainViewModel(ViewModel):
         save_export_folders: SaveExportFolders,
         load_time_series_plan: LoadTimeSeriesPlan,
         save_time_series_plan: SaveTimeSeriesPlan,
+        load_formant_layout: LoadFormantLayout,
+        save_formant_layout: SaveFormantLayout,
         warm_up_formants: WarmUpFormantTracking,
         provide_add_project_files: Callable[[str], AddProjectFiles],
         provide_rebuild_project: Callable[[str], RebuildProject],
@@ -68,12 +76,16 @@ class MainViewModel(ViewModel):
         self.save_export_folders_use_case = save_export_folders
         self.load_time_series_plan_use_case = load_time_series_plan
         self.save_time_series_plan_use_case = save_time_series_plan
+        self.load_formant_layout_use_case = load_formant_layout
+        self.save_formant_layout_use_case = save_formant_layout
         self.warm_up_formants_use_case = warm_up_formants
 
         self.dir_path: str | None = None
         # The kind of source the time-series panes of the recordings opened next
         # start with: the last chosen in the open project
         self.time_series_plan: tuple[TimeSeriesPlanEntry | None, ...] = ()
+        # The formant tracking the open project's recordings open with, if any
+        self.formant_settings: FormantSettingsState | None = None
         self.provide_add_project_files = provide_add_project_files
         self.provide_rebuild_project = provide_rebuild_project
         self.close_project_database = close_project_database
@@ -82,6 +94,11 @@ class MainViewModel(ViewModel):
     def display_plan(self) -> tuple[PlotType, ...]:
         """The plots every document shows: whichever the user last chose"""
         return plots_from_names(settings.display_plan)
+
+    def set_formant_settings(self, settings: FormantSettingsState | None):
+        """Open the project's recordings tracking formants with `settings`, or not
+        with None; saved with the window layout"""
+        self.formant_settings = settings
 
     def set_time_series_plan(self, plan: tuple[TimeSeriesPlanEntry | None, ...]):
         """Start the panes of recordings opened next with the kind of source in
@@ -133,12 +150,17 @@ class MainViewModel(ViewModel):
             return
         self.dir_path = dir_path
         self.time_series_plan = ()
+        self.formant_settings = None
 
         # A project that has saved its window layout starts from it
         if dir_path is not None:
             names = self.load_display_plan_use_case(dir_path)
             if names is not None:
                 settings.display_plan = plot_names(plots_from_names(names))
+
+            formants = self.load_formant_layout_use_case(dir_path)
+            if formants is not None:
+                self.formant_settings = from_formant_dict(formants)
 
             # The panes' sources saved with it, else the project's first kind of
             # time-series file, shown in a pane of its own
@@ -177,8 +199,15 @@ class MainViewModel(ViewModel):
             raise ValueError("Cannot save window layout because no project is open")
 
         self.save_display_plan_use_case(settings.display_plan, self.dir_path)
+        # One entry per pane in the display plan: no sources of panes not shown
+        count = self.display_plan.count(PlotType.TIME_SERIES)
+        plan = (self.time_series_plan + (None,) * count)[:count]
         self.save_time_series_plan_use_case(
-            [to_plan_dict(entry) for entry in self.time_series_plan], self.dir_path
+            [to_plan_dict(entry) for entry in plan], self.dir_path
+        )
+        self.save_formant_layout_use_case(
+            to_formant_dict(self.formant_settings) if self.formant_settings else None,
+            self.dir_path,
         )
         self.save_tier_layout_use_case(
             TierLayout(settings.hidden_tiers, settings.tier_order, settings.tier_fonts),
