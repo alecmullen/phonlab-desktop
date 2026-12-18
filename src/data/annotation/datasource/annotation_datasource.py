@@ -340,28 +340,29 @@ class AnnotationDataSource(DataSource):
             RecordingChannelEntity.__tablename__
         )
 
-    def upsert_talkers(self, talkers: list[TalkerEntity]) -> dict[str, TalkerEntity]:
-        # Not expired on commit: the talkers are used after this session is closed
-        with Session(self.database.engine, expire_on_commit=False) as session:
-            names = [talker.name for talker in talkers]
-            existing = {
-                talker.name: talker
-                for talker in session.scalars(
-                    select(TalkerEntity).where(TalkerEntity.name.in_(names))
-                )
-            }
+    def _upsert_talkers(
+        self, session: Session, talkers: list[str]
+    ) -> dict[str, TalkerEntity]:
+        existing = {
+            talker.name: talker
+            for talker in session.scalars(
+                select(TalkerEntity).where(TalkerEntity.name.in_(talkers))
+            )
+        }
 
-            new_talkers = {
-                talker.name: talker for talker in talkers if talker.name not in existing
-            }
-            session.add_all(new_talkers.values())
-            session.commit()
+        new_talkers = {
+            talker: TalkerEntity(name=talker)
+            for talker in talkers
+            if talker not in existing
+        }
+        session.add_all(new_talkers.values())
 
         return existing | new_talkers
 
     def upsert_recordings(
         self,
         recordings: list[RecordingEntity],
+        all_talkers: list[str],
         remove_others: bool = True,
     ) -> RecordingUpsertResult:
         """Creates or updates the annotation row of every recording in one
@@ -384,7 +385,15 @@ class AnnotationDataSource(DataSource):
                 )
             }
 
+            talkers = self._upsert_talkers(session, all_talkers)
+
             for recording in recordings:
+                for link in recording.talkers:
+                    link.talker = talkers[link.talker.name]
+                for channel in recording.channel_files:
+                    if channel.talker is not None:
+                        channel.talker = talkers[channel.talker.name]
+
                 existing_entity = existing.get(recording.file_stem)
                 if existing_entity is None:
                     session.add(recording)

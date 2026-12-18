@@ -82,9 +82,7 @@ def entity_to_recording(
     )
 
 
-def recording_to_entity(
-    recording: Recording, talkers: dict[str, TalkerEntity]
-) -> RecordingEntity:
+def recording_to_entity(recording: Recording) -> RecordingEntity:
     return RecordingEntity(
         file_stem=recording.file_stem,
         audio_file=recording.audio_file,
@@ -93,7 +91,7 @@ def recording_to_entity(
             RecordingChannelEntity(
                 channel=channel,
                 audio_file=path,
-                talker=talkers[recording.channel_talkers[channel]]
+                talker=TalkerEntity(name=recording.channel_talkers[channel])
                 if channel in recording.channel_talkers
                 else None,
             )
@@ -104,7 +102,7 @@ def recording_to_entity(
         media_offset=recording.media_offset,
         target_talker=recording.target_talker,
         talkers=[
-            RecordingTalkerEntity(talker=talkers[name])
+            RecordingTalkerEntity(talker=TalkerEntity(name=name))
             for name in dict.fromkeys(recording.talkers)
         ],
         fields=recording.fields,

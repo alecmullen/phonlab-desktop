@@ -15,7 +15,6 @@ from core.project.entity.recording import Recording, RecordingUpsertResult
 from data.annotation.datasource.annotation_datasource import AnnotationDataSource
 from data.annotation.entity.annotation_node import AnnotationNodeEntity
 from data.annotation.entity.recording import RecordingEntity
-from data.annotation.entity.talker import TalkerEntity
 from data.annotation.mapping.annotation_mapping import (
     entity_to_annotation,
     entity_to_label,
@@ -161,15 +160,14 @@ class DataAnnotationRepository(AnnotationRepository):
         self, recordings: list[Recording], remove_others: bool = True
     ) -> RecordingUpsertResult:
         all_talkers = [
-            TalkerEntity(name=name)
+            name
             for recording in recordings
             for name in [*recording.talkers, *recording.channel_talkers.values()]
         ]
-        talker_entities = self.local_datasource.upsert_talkers(all_talkers)
-        entities = [
-            recording_to_entity(recording, talker_entities) for recording in recordings
-        ]
-        return self.local_datasource.upsert_recordings(entities, remove_others)
+        entities = [recording_to_entity(recording) for recording in recordings]
+        return self.local_datasource.upsert_recordings(
+            entities, all_talkers, remove_others
+        )
 
     def list_recordings(self) -> list[Recording]:
         channels = self.local_datasource.list_channels()
