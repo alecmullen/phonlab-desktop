@@ -433,6 +433,19 @@ def test_set_time_series_count_to_the_same_count_does_nothing(
     assert emitted == []
 
 
+def test_time_series_panes_get_the_audio(view_model: DocumentViewModel):
+    view_model.toggle_plot(PlotType.TIME_SERIES)
+    channel = load_signal(view_model, np.zeros(1000), 1000)
+
+    [pane] = view_model.time_series_view_models
+    assert pane.x is channel.x
+    assert pane.fs == 1000
+
+    view_model.set_time_series_count(2)
+
+    assert view_model.time_series_view_models[1].x is channel.x
+
+
 def test_panes_kept_keep_their_view_models(view_model: DocumentViewModel):
     view_model.set_plots([PlotType.WAVEFORM] + [PlotType.TIME_SERIES] * 3)
     first = view_model.time_series_view_models[0]
