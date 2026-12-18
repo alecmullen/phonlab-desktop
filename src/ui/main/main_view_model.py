@@ -21,6 +21,7 @@ from core.settings.load_display_plan import LoadDisplayPlan
 from core.settings.load_tier_layout import LoadTierLayout
 from core.settings.save_display_plan import SaveDisplayPlan
 from core.settings.save_tier_layout import SaveTierLayout
+from core.settings.time_series_plan import LoadTimeSeriesPlan, SaveTimeSeriesPlan
 from core.track_formants.warm_up_formants import WarmUpFormantTracking
 from ui.base.view_model import ViewModel
 from ui.document.state.plot_layout_state import (
@@ -33,7 +34,11 @@ from ui.main.state.project_import_state import (
     ProjectImportState,
     to_project_import_state,
 )
-from ui.time_series.state.time_series_state import TimeSeriesPlanEntry
+from ui.time_series.state.time_series_state import (
+    TimeSeriesPlanEntry,
+    from_plan_dict,
+    to_plan_dict,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +52,8 @@ class MainViewModel(ViewModel):
         save_tier_layout: SaveTierLayout,
         load_export_folders: LoadExportFolders,
         save_export_folders: SaveExportFolders,
+        load_time_series_plan: LoadTimeSeriesPlan,
+        save_time_series_plan: SaveTimeSeriesPlan,
         warm_up_formants: WarmUpFormantTracking,
         provide_add_project_files: Callable[[str], AddProjectFiles],
         provide_rebuild_project: Callable[[str], RebuildProject],
@@ -59,6 +66,8 @@ class MainViewModel(ViewModel):
         self.save_tier_layout_use_case = save_tier_layout
         self.load_export_folders_use_case = load_export_folders
         self.save_export_folders_use_case = save_export_folders
+        self.load_time_series_plan_use_case = load_time_series_plan
+        self.save_time_series_plan_use_case = save_time_series_plan
         self.warm_up_formants_use_case = warm_up_formants
 
         self.dir_path: str | None = None
@@ -131,6 +140,15 @@ class MainViewModel(ViewModel):
             if names is not None:
                 settings.display_plan = plot_names(plots_from_names(names))
 
+            # The panes' sources saved with it, else the project's first kind of
+            # time-series file, shown in a pane of its own
+            saved = self.load_time_series_plan_use_case(dir_path)
+            if saved is not None:
+                self.time_series_plan = tuple(from_plan_dict(e) for e in saved)
+                plots = self.display_plan
+                if names is None and PlotType.TIME_SERIES not in plots:
+                    self.set_display_plan((*plots, PlotType.TIME_SERIES))
+
             # Tier names belong to a project, so never carry them over from another
             layout = self.load_tier_layout_use_case(dir_path)
             settings.hidden_tiers = layout.hidden_tiers
@@ -159,6 +177,9 @@ class MainViewModel(ViewModel):
             raise ValueError("Cannot save window layout because no project is open")
 
         self.save_display_plan_use_case(settings.display_plan, self.dir_path)
+        self.save_time_series_plan_use_case(
+            [to_plan_dict(entry) for entry in self.time_series_plan], self.dir_path
+        )
         self.save_tier_layout_use_case(
             TierLayout(settings.hidden_tiers, settings.tier_order, settings.tier_fonts),
             self.dir_path,
