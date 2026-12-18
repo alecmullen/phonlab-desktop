@@ -22,6 +22,7 @@ PLOT_ROW_WEIGHT = {
     PlotType.WAVEFORM: 50,
     PlotType.SPECTROGRAM: 100,
     PlotType.ANNOTATION: 50,
+    PlotType.TIME_SERIES: 60,
 }
 
 # -- Document Plot --
