@@ -1,5 +1,6 @@
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, fields, replace
 from enum import StrEnum
+from typing import Any
 
 from core.track_formants.entity.formant_method import FormantMethod
 from core.track_formants.entity.formant_options import (
@@ -55,6 +56,41 @@ class FormantSettingsState(State):
             preemphasis=FORMANT_PREEMPHASIS[method.value],
             length=FORMANT_LENGTH_SEC[method.value],
         )
+
+
+def to_formant_dict(settings: FormantSettingsState) -> dict[str, Any]:
+    """The settings as a project's file keeps them"""
+    return asdict(settings) | {
+        "method": settings.method.value,
+        "speaker": settings.speaker.name.lower(),
+    }
+
+
+def from_formant_dict(data: dict[str, Any]) -> FormantSettingsState:
+    """Settings as a project's file keeps them; a setting missing, or that cannot
+    be read, is the default for the method"""
+    try:
+        method = FormantMethodState(data.get("method"))
+    except ValueError:
+        method = FormantMethodState.IFC
+    settings = FormantSettingsState().with_method(method)
+    defaults = asdict(settings)
+    values: dict[str, Any] = {}
+    for field in fields(FormantSettingsState):
+        value = data.get(field.name)
+        if field.name == "method" or value is None:
+            continue
+        if field.name == "speaker":
+            if (
+                isinstance(value, str)
+                and value.upper() in FormantSpeakerType.__members__
+            ):
+                values["speaker"] = FormantSpeakerType[value.upper()]
+        elif type(value) is type(defaults[field.name]) or (
+            isinstance(value, int) and isinstance(defaults[field.name], float)
+        ):
+            values[field.name] = value
+    return replace(settings, **values)
 
 
 def to_formant_options(settings: FormantSettingsState) -> FormantOptions:

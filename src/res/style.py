@@ -49,22 +49,22 @@ QToolButton#tabCloseButton:hover {
 # -- Toolbar --
 # Dark text in light and dark mode alike, and a clear look for a view that is on
 TOOLBAR_STYLE = Template("""
-QToolBar QToolButton {
+QToolBar QToolButton[viewToggle="true"] {
     background: palette(button);
     border: 1px solid palette(dark);
     border-radius: 4px;
     padding: 2px 6px;
     margin: 1px;
 }
-QToolBar QToolButton:hover { 
+QToolBar QToolButton[viewToggle="true"]:hover { 
     background: palette(midlight); 
 }
-QToolBar QToolButton:checked {
+QToolBar QToolButton[viewToggle="true"]:checked {
     background: $highlight;
     border-color: $highlight_secondary;
 }
-QToolBar QToolButton:disabled { color: $text_disabled; }
-QToolBar QToolButton[popupMode="1"] { padding-right: 18px; }
+QToolBar QToolButton[viewToggle="true"]:disabled { color: $text_disabled; }
+QToolBar QToolButton[viewToggle="true"][popupMode="1"] { padding-right: 18px; }
 QToolBar QToolButton::menu-button {
     border-left: 1px solid palette(dark);
     width: 16px;
