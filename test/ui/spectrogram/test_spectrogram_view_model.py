@@ -13,9 +13,9 @@ from core.spectrogram.compute_sgram_mmap import ComputeSpectrogramMmap
 from core.spectrogram.entity.spectrogram import Spectrogram
 from core.spectrogram.entity.spectrogram_mmap import SpectrogramMmap
 from core.spectrogram.entity.spectrogram_type import SpectrogramType
+from core.time_series.entity.time_series import TimeSeries
 from core.track_formants.entity.formant_method import FormantMethod
 from core.track_formants.entity.formant_options import FormantOptions
-from core.track_formants.entity.formant_track import FormantTrack
 from core.track_formants.track_formants import TrackFormants
 from res.constants import MAX_SGRAM_LENGTH, SPECTROGRAM_PERCENTILE_SAMPLE_SIZE
 from ui.base.state import State
@@ -886,7 +886,7 @@ def test_prep_audio_drops_the_formants_of_the_audio_it_replaces(
     qtbot: QtBot, fake_job_manager: type[FakeJobManager]
 ):
     view_model = make_spectrogram_view_model()
-    view_model.formant_track = FormantTrack(np.array([1.0]), np.ones((1, 4)))
+    view_model.formant_track = TimeSeries(np.array([1.0]), {"F1": np.ones(1)})
     received = []
     view_model.subscribe(received.append)
 
@@ -960,9 +960,10 @@ def make_formant_view_model(
     return view_model
 
 
-def piece(*secs: float) -> FormantTrack:
+def piece(*secs: float, order: int = 0) -> TimeSeries:
     sec = np.array(secs)
-    return FormantTrack(sec, np.repeat(sec[:, None], 4, axis=1) * 1000)
+    columns = {f"F{n}": sec * 1000 for n in range(1, 5)}
+    return TimeSeries(sec, columns, {"order": order} if order else {})
 
 
 def test_track_formants_tracks_raw_audio_nearest_the_window_first(
@@ -1147,8 +1148,8 @@ def test_automatic_lpc_order_is_reported_when_the_first_chunk_arrives(
     job = view_model.job_managers["formants"].jobs[0]
     received.clear()
 
-    job.on_success(replace(piece(1.5), order=14))
-    job.on_success(replace(piece(2.5), order=14))
+    job.on_success(piece(1.5, order=14))
+    job.on_success(piece(2.5, order=14))
 
     messages = [s for s in received if isinstance(s, StatusMessageState)]
     assert [m.message for m in messages] == ["Automatic LPC order chosen: 14"]
@@ -1164,7 +1165,7 @@ def test_a_chosen_lpc_order_is_not_reported(
     view_model.track_formants(FormantSettingsState(FormantMethodState.LPC, order=12))
     job = view_model.job_managers["formants"].jobs[0]
 
-    job.on_success(replace(piece(1.5), order=12))
+    job.on_success(piece(1.5, order=12))
 
     assert not any(isinstance(s, StatusMessageState) for s in received)
 
