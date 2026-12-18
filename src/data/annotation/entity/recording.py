@@ -34,7 +34,10 @@ class RecordingEntity(BaseEntity):
         cascade="all, delete-orphan", order_by=RecordingTalkerEntity.id
     )
     channel_files: Mapped[list[RecordingChannelEntity]] = relationship(
-        cascade="all, delete-orphan", order_by=RecordingChannelEntity.id
+        cascade="all, delete-orphan",
+        order_by=RecordingChannelEntity.id,
+        # The table may not exist; its rows are deleted explicitly
+        passive_deletes=True,
     )
 
     def __repr__(self) -> str:

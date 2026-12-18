@@ -341,7 +341,8 @@ class AnnotationDataSource(DataSource):
         )
 
     def upsert_talkers(self, talkers: list[TalkerEntity]) -> dict[str, TalkerEntity]:
-        with self.database.open_session() as session:
+        # Not expired on commit: the talkers are used after this session is closed
+        with Session(self.database.engine, expire_on_commit=False) as session:
             names = [talker.name for talker in talkers]
             existing = {
                 talker.name: talker
@@ -391,7 +392,7 @@ class AnnotationDataSource(DataSource):
                 else:
                     set_recording_columns(existing_entity, recording)
                     self._set_talker_links(session, existing_entity, recording)
-                    self._set_channels(session, existing_entity, recording)
+                    self._set_channels(existing_entity, recording)
                     updated += 1
 
             if remove_others:
@@ -410,12 +411,13 @@ class AnnotationDataSource(DataSource):
                         )
                     )
                     if not has_content:
-                        session.execute(
-                            delete(RecordingChannelEntity).where(
-                                RecordingChannelEntity.recording_id
-                                == existing_entity.id
+                        if self._has_channel_table():
+                            session.execute(
+                                delete(RecordingChannelEntity).where(
+                                    RecordingChannelEntity.recording_id
+                                    == existing_entity.id
+                                )
                             )
-                        )
                         session.delete(existing_entity)
                         removed += 1
 
@@ -432,19 +434,22 @@ class AnnotationDataSource(DataSource):
         already right are left alone; otherwise the old ones are deleted before the
         new ones are added, as a link may come back unchanged"""
 
-        if {link.talker.name for link in existing.talkers} != {
+        if [link.talker.name for link in existing.talkers] != [
             link.talker.name for link in new.talkers
-        }:
+        ]:
             if existing.talkers:
                 existing.talkers.clear()
                 session.flush()
-            existing.talkers = [talker for talker in new.talkers]
+            # The talkers come from another session; use this session's copy of each
+            for link in new.talkers:
+                link.talker = session.merge(link.talker)
+            existing.talkers = list(new.talkers)
 
     def _channels_content(
         self, channel_entities: list[RecordingChannelEntity]
     ) -> list[tuple[str, str, str | None]]:
         """Get list decribing content of list of channel entities comparison for comparison"""
-        return sorted(
+        return [
             (
                 channel_entity.channel,
                 channel_entity.audio_file,
@@ -453,28 +458,25 @@ class AnnotationDataSource(DataSource):
                 else None,
             )
             for channel_entity in channel_entities
-        )
+        ]
 
     def _set_channels(
         self,
-        session: Session,
         existing: RecordingEntity,
         new: RecordingEntity,
     ):
         """Make the channel rows of a recording the ones it has (`existing` is what
         the database had when the update began). Rows that are already right are left
         alone."""
+        if not self._has_channel_table():
+            return
+
         if self._channels_content(existing.channel_files) == self._channels_content(
             new.channel_files
         ):
             return
 
-        session.execute(
-            delete(RecordingChannelEntity).where(
-                RecordingChannelEntity.recording_id == existing.id
-            )
-        )
-        session.add_all(new.channel_files)
+        existing.channel_files = new.channel_files
 
     def list_talkers(self) -> list[str]:
         with self.database.open_session() as session:
