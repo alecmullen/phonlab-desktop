@@ -48,7 +48,10 @@ from core.settings.save_tier_layout import SaveTierLayout
 from core.spectrogram.compute_sgram import ComputeSpectrogram
 from core.spectrogram.compute_sgram_mmap import ComputeSpectrogramMmap
 from core.time_series.compute_time_series import ComputeTimeSeries
+from core.time_series.list_time_series_files import ListTimeSeriesFiles
+from core.time_series.mask_voiceless_frames import MaskVoicelessFrames
 from core.time_series.preview_time_series_file import PreviewTimeSeriesFile
+from core.time_series.read_time_series_file import ReadTimeSeriesFile
 from core.time_series.write_time_series_csv import WriteTimeSeriesCsv
 from core.track_formants.track_formants import TrackFormants
 from core.track_formants.warm_up_formants import WarmUpFormantTracking
@@ -94,11 +97,7 @@ class ViewModelFactoryImpl(ViewModelFactory):
         elif view_model_type is SpectrogramViewModel:
             view_model = self.create_spectrogram_view_model(*args, **kwargs)
         elif view_model_type is TimeSeriesViewModel:
-            use_case_factory = self.get_use_case_factory(None)
-            view_model = TimeSeriesViewModel(
-                use_case_factory.provide(ComputeTimeSeries),
-                use_case_factory.provide(WriteTimeSeriesCsv),
-            )
+            view_model = self.create_time_series_view_model(*args, **kwargs)
         elif view_model_type is AnnotationViewModel:
             view_model = self.create_annotation_view_model(*args, **kwargs)
         elif view_model_type is TierSearchViewModel:
@@ -161,6 +160,18 @@ class ViewModelFactoryImpl(ViewModelFactory):
             use_case_factory.provide(SaveAudio),
             file_stem,
             dir_path,
+        )
+
+    def create_time_series_view_model(
+        self, dir_path: str | None = None
+    ) -> TimeSeriesViewModel:
+        use_case_factory = self.get_use_case_factory(dir_path)
+        return TimeSeriesViewModel(
+            use_case_factory.provide(ComputeTimeSeries),
+            use_case_factory.provide(WriteTimeSeriesCsv),
+            use_case_factory.provide(ReadTimeSeriesFile),
+            use_case_factory.provide(MaskVoicelessFrames),
+            use_case_factory.provide(ListTimeSeriesFiles),
         )
 
     def create_spectrogram_view_model(self) -> SpectrogramViewModel:
