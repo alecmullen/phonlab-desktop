@@ -16,6 +16,7 @@ from core.project_layout.project_layout_file import (
     save_layout,
 )
 from core.read_tiers.table_format import ColumnRole, TableFormat, TimeUnit
+from core.time_series.entity.series_format import SeriesFormat
 
 FULL_LAYOUT = ProjectLayout(
     annotation_ext=".words",
@@ -25,7 +26,13 @@ FULL_LAYOUT = ProjectLayout(
     filename_template="{talker:3}{n:d}",
     talker_template="{dialect}_{session}_{talker}",
     data_files=(
-        DataFileRole("pitch", "_f0", ".txt", DataFileKind.TIME_SERIES),
+        DataFileRole(
+            "pitch",
+            "_f0",
+            ".txt",
+            DataFileKind.TIME_SERIES,
+            series=SeriesFormat(" ", 1, ("time", "f0", "rms"), 0),
+        ),
         DataFileRole(
             "phones",
             "_phn",
@@ -100,3 +107,18 @@ def test_save_replaces_an_earlier_layout(tmp_path: Path):
     save_layout(str(tmp_path), ProjectLayout())
 
     assert load_layout(str(tmp_path)) == ProjectLayout()
+
+
+def test_a_time_series_read_plan_is_saved_with_its_role():
+    [pitch] = [
+        role
+        for role in layout_to_dict(FULL_LAYOUT)["data_files"]
+        if role["name"] == "pitch"
+    ]
+
+    assert pitch["series"] == {
+        "delimiter": " ",
+        "skip": 1,
+        "names": ["time", "f0", "rms"],
+        "time_column": 0,
+    }
