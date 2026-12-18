@@ -56,8 +56,8 @@ from core.time_series.list_time_series_files import ListTimeSeriesFiles
 from core.time_series.mask_voiceless_frames import MaskVoicelessFrames
 from core.time_series.preview_time_series_file import PreviewTimeSeriesFile
 from core.time_series.read_time_series_file import ReadTimeSeriesFile
+from core.time_series.track_time_series import TrackTimeSeries
 from core.time_series.write_time_series_csv import WriteTimeSeriesCsv
-from core.track_formants.track_formants import TrackFormants
 from core.track_formants.warm_up_formants import WarmUpFormantTracking
 from core.transform_audio.filter_audio import FilterAudio
 from core.transform_audio.prep_audio import PrepAudio
@@ -72,7 +72,7 @@ class UseCaseFactory:
         self.prep_audio = PrepAudio()
         self.filter_audio = FilterAudio()
         self.save_audio = SaveAudio()
-        self.track_formants = TrackFormants()
+        self.track_time_series = TrackTimeSeries()
         self.compute_time_series = ComputeTimeSeries()
         self.write_time_series_csv = WriteTimeSeriesCsv()
         self.read_time_series_file = ReadTimeSeriesFile()
@@ -157,8 +157,8 @@ class UseCaseFactory:
             use_case = self.filter_audio
         if use_case_type is SaveAudio:
             use_case = self.save_audio
-        if use_case_type is TrackFormants:
-            use_case = self.track_formants
+        if use_case_type is TrackTimeSeries:
+            use_case = self.track_time_series
         if use_case_type is ComputeTimeSeries:
             use_case = self.compute_time_series
         if use_case_type is WriteTimeSeriesCsv:
