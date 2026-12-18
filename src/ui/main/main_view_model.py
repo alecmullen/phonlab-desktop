@@ -16,6 +16,7 @@ from core.project.scan_project_files import scan_project_files
 from core.project_layout.entity.project_file import ProjectFile
 from core.settings.app_settings import settings
 from core.settings.entity.tier_layout import TierLayout
+from core.settings.export_folders import LoadExportFolders, SaveExportFolders
 from core.settings.load_display_plan import LoadDisplayPlan
 from core.settings.load_tier_layout import LoadTierLayout
 from core.settings.save_display_plan import SaveDisplayPlan
@@ -43,6 +44,8 @@ class MainViewModel(ViewModel):
         save_display_plan: SaveDisplayPlan,
         load_tier_layout: LoadTierLayout,
         save_tier_layout: SaveTierLayout,
+        load_export_folders: LoadExportFolders,
+        save_export_folders: SaveExportFolders,
         warm_up_formants: WarmUpFormantTracking,
         provide_add_project_files: Callable[[str], AddProjectFiles],
         provide_rebuild_project: Callable[[str], RebuildProject],
@@ -53,6 +56,8 @@ class MainViewModel(ViewModel):
         self.save_display_plan_use_case = save_display_plan
         self.load_tier_layout_use_case = load_tier_layout
         self.save_tier_layout_use_case = save_tier_layout
+        self.load_export_folders_use_case = load_export_folders
+        self.save_export_folders_use_case = save_export_folders
         self.warm_up_formants_use_case = warm_up_formants
 
         self.dir_path: str | None = None
@@ -64,6 +69,18 @@ class MainViewModel(ViewModel):
     def display_plan(self) -> tuple[PlotType, ...]:
         """The plots every document shows: whichever the user last chose"""
         return plots_from_names(settings.display_plan)
+
+    @property
+    def export_folders(self) -> dict[str, str]:
+        """The folder each kind of time-series data was last exported to"""
+        return settings.export_folders
+
+    def remember_export_folder(self, kind: str, folder: str):
+        """Export data of the kind `kind` to `folder` from now on, in the open
+        project's file too"""
+        settings.export_folders = settings.export_folders | {kind: folder}
+        if self.dir_path is not None:
+            self.save_export_folders_use_case(settings.export_folders, self.dir_path)
 
     @property
     def hidden_tiers(self) -> list[str]:
@@ -108,6 +125,7 @@ class MainViewModel(ViewModel):
             settings.hidden_tiers = layout.hidden_tiers
             settings.tier_order = layout.tier_order
             settings.tier_fonts = layout.tier_fonts
+            settings.export_folders = self.load_export_folders_use_case(dir_path)
 
     def close_project(self):
         """Close the open project's database. Like `set_dir_path(None)`, it keeps the

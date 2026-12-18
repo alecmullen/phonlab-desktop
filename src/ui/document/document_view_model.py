@@ -53,6 +53,7 @@ from ui.main.state.audio_open_options import AudioOpenOptionsState, ChannelMode
 from ui.spectral_slice.state.spectral_slice_action import SpectralSliceAction
 from ui.spectrogram.spectrogram_view_model import SpectrogramViewModel
 from ui.spectrogram.state.audio_prepped import AudioPrepped
+from ui.time_series.state.time_series_state import TimeSeriesExported
 from ui.time_series.time_series_view_model import TimeSeriesViewModel
 from ui.waveform.audio_wave_view_model import AudioWaveViewModel
 from ui.waveform.state.audio_wave_action import (
@@ -113,6 +114,10 @@ class DocumentViewModel(ViewModel):
         self.audio_wave_view_models: list[AudioWaveViewModel] = []
         # One for each time-series pane, top to bottom
         self.time_series_view_models: list[TimeSeriesViewModel] = []
+        # The recording's sound file, and where each kind of time-series data was
+        # last exported to
+        self.audio_path: str | None = None
+        self.export_folders: dict[str, str] = {}
         self.spectrogram_view_model = view_model_factory.create(SpectrogramViewModel)
         self.annotation_view_model = view_model_factory.create(
             AnnotationViewModel, file_stem, dir_path
@@ -248,15 +253,30 @@ class DocumentViewModel(ViewModel):
         view models (and so their data); those taken away go."""
         count = self.plot_layout_state.time_series_count()
         while len(self.time_series_view_models) < count:
-            self.time_series_view_models.append(
-                self.view_model_factory.create(TimeSeriesViewModel)
-            )
+            view_model = self.view_model_factory.create(TimeSeriesViewModel)
+            view_model.subscribe(self.on_time_series_state_changed)
+            view_model.set_recording(self.audio_path, self.export_folders)
+            self.time_series_view_models.append(view_model)
         self.update_time_series()
         for view_model in self.time_series_view_models[count:]:
             view_model.close_threads()
         del self.time_series_view_models[count:]
 
+    @pyqtSlot(object)
+    def on_time_series_state_changed(self, model: State):
+        if isinstance(model, TimeSeriesExported):
+            self.state_changed.emit(model)
+
+    def set_export_folders(self, folders: dict[str, str]):
+        """Where each kind of time-series data was last exported to"""
+        self.export_folders = folders
+        for view_model in self.time_series_view_models:
+            view_model.set_recording(self.audio_path, folders)
+
     def load_audio(self, filepath: str | list[str], options: AudioOpenOptionsState):
+        # A recording of several channel files is named after its first
+        self.audio_path = filepath if isinstance(filepath, str) else filepath[0]
+        self.set_export_folders(self.export_folders)
         self.audio_options = options
         self.channel_state = ChannelState(
             primary_channel=options.primary_channel,
