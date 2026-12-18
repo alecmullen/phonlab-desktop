@@ -124,3 +124,27 @@ def test_measuring_again_keeps_the_columns_chosen(qtbot):  # noqa: ANN001
     run_job(view_model)
 
     assert [trace.name for trace in view_model.state.traces] == ["rms"]
+
+
+def test_voiced_frames_only_measures_again_and_keeps_the_columns(qtbot):  # noqa: ANN001
+    view_model = computed_view_model()
+    view_model.set_columns(["f0", "HNR"])
+    voiced_before = np.isfinite(view_model.state.traces[0].values).sum()
+
+    view_model.set_voiced_only(True)
+    assert view_model.state.is_loading
+    assert view_model.state.source == TimeSeriesSourceState("get_f0", voiced_only=True)
+    run_job(view_model)
+
+    assert [trace.name for trace in view_model.state.traces] == ["f0", "HNR"]
+    assert np.isfinite(view_model.state.traces[0].values).sum() < voiced_before
+
+
+def test_voiced_frames_only_unchanged_does_nothing(qtbot):  # noqa: ANN001
+    view_model = computed_view_model()
+    jobs = len(view_model.job_managers[COMPUTE_KEY].jobs)
+
+    view_model.set_voiced_only(False)
+
+    assert len(view_model.job_managers[COMPUTE_KEY].jobs) == jobs
+    assert not view_model.state.is_loading

@@ -75,7 +75,11 @@ def test_the_pane_menu_has_its_own_items_and_none_of_pyqtgraphs(qtbot: QtBot):
 
     actions = plot.getViewBox().menu.actions()
 
-    assert actions == [plot.source_menu.menuAction(), plot.choose_data_action]
+    assert actions == [
+        plot.source_menu.menuAction(),
+        plot.choose_data_action,
+        plot.voiced_action,
+    ]
     assert not plot.choose_data_action.isEnabled()  # nothing to choose from yet
 
 
@@ -212,3 +216,26 @@ def test_nice_ticks_are_round_and_few():
     assert nice_ticks(63, 400) == [100.0, 200.0, 300.0, 400.0]
     assert nice_ticks(0.1, 0.9) == [0.2, 0.4, 0.6, 0.8]
     assert [f"{v:g}" for v in nice_ticks(-5, 50)][:2] == ["0", "20"]
+
+
+def test_voiced_frames_only_shows_the_sources_setting(qtbot: QtBot):
+    plot = make_plot()
+    assert not plot.voiced_action.isEnabled()
+
+    voiced = TimeSeriesSourceState("get_f0", voiced_only=True)
+    plot.show_state(TimeSeriesState(source=voiced))
+
+    assert plot.voiced_action.isEnabled()
+    assert plot.voiced_action.isChecked()
+    assert plot.voiced_action in plot.getViewBox().menu.actions()
+
+
+def test_voiced_frames_only_measures_the_source_again(qtbot: QtBot):
+    plot = make_plot()
+    plot.view_model.choose_source(GET_F0)
+
+    plot.voiced_action.trigger()
+
+    source = plot.view_model.state.source
+    assert source is not None and source.voiced_only
+    assert plot.voiced_action.isChecked()
