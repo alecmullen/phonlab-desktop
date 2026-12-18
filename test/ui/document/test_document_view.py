@@ -41,6 +41,7 @@ from ui.document.state.plot_layout_state import PlotLayoutState, PlotType
 from ui.document.state.select_state import SelectState
 from ui.document.state.status_message_state import StatusMessageState
 from ui.spectrogram.spectrogram_plot import SpectrogramPlot
+from ui.time_series.time_series_plot import TimeSeriesPlot
 from ui.waveform.component.delete_channel_dialog import DeleteChannelDialog
 
 
@@ -814,6 +815,35 @@ def test_update_plot_layout_adds_spectrogram_and_annotation_plots(
     assert SpectrogramPlot in types
     assert AnnotationPlot in types
     assert len(all_plots_view.document_plots) == 3
+
+
+def test_time_series_panes_are_laid_out_between_spectrogram_and_annotation(
+    all_plots_view: DocumentView,
+):
+    all_plots_view.view_model.set_plots(
+        [
+            PlotType.WAVEFORM,
+            PlotType.SPECTROGRAM,
+            PlotType.TIME_SERIES,
+            PlotType.TIME_SERIES,
+            PlotType.ANNOTATION,
+        ]
+    )
+    QApplication.processEvents()
+
+    types = [type(p) for p in all_plots_view.document_plots]
+    assert types[1:] == [
+        SpectrogramPlot,
+        TimeSeriesPlot,
+        TimeSeriesPlot,
+        AnnotationPlot,
+    ]
+    view_models = [
+        p.view_model
+        for p in all_plots_view.document_plots
+        if isinstance(p, TimeSeriesPlot)
+    ]
+    assert view_models == all_plots_view.view_model.time_series_view_models
 
 
 def test_get_document_plot_at_returns_plot_under_position(

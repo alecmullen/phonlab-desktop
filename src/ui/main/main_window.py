@@ -284,10 +284,20 @@ class MainWindow(QMainWindow):
                 lambda: self.toggle_plot(PlotType.ANNOTATION)
             )
 
+        self.timeseriesview_action = QAction(
+            QIcon.fromTheme("office-chart-line"), self.tr("&Time Series"), self
+        )
+        self.timeseriesview_action.setStatusTip(self.tr("View time-series data"))
+        self.timeseriesview_action.setShortcut("Ctrl+4")
+        self.timeseriesview_action.triggered.connect(
+            lambda: self.toggle_plot(PlotType.TIME_SERIES)
+        )
+
         # Each view toggle and the kind of plot it shows or hides
         self.view_toggles = [
             (self.waveview_action, PlotType.WAVEFORM),
             (self.sgramview_action, PlotType.SPECTROGRAM),
+            (self.timeseriesview_action, PlotType.TIME_SERIES),
         ]
         if settings.enable_annotation:
             self.view_toggles.append((self.annotationview_action, PlotType.ANNOTATION))
@@ -410,6 +420,7 @@ class MainWindow(QMainWindow):
             viewMenu.addAction(self.waveview_action)
             viewMenu.addAction(self.sgramview_action)
             viewMenu.addAction(self.annotationview_action)
+            viewMenu.addAction(self.timeseriesview_action)
             viewMenu.addAction(self.viewall_action)
             viewMenu.addAction(self.recenter_action)
             viewMenu.addSeparator()
@@ -430,6 +441,7 @@ class MainWindow(QMainWindow):
         toolbar.addAction(self.sgramview_action)
         if settings.enable_annotation:
             toolbar.addAction(self.annotationview_action)
+        toolbar.addAction(self.timeseriesview_action)
         toolbar.addAction(self.viewall_action)
         toolbar.addAction(self.recenter_action)
 

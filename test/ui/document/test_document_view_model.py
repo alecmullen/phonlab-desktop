@@ -400,6 +400,25 @@ def test_toggle_plot_adds_and_removes_annotations(
     assert PlotType.ANNOTATION not in view_model.plot_layout_state.plots
 
 
+def test_a_time_series_pane_gets_a_view_model(view_model: DocumentViewModel):
+    view_model.toggle_plot(PlotType.TIME_SERIES)
+
+    assert len(view_model.time_series_view_models) == 1
+
+    view_model.toggle_plot(PlotType.TIME_SERIES)
+
+    assert view_model.time_series_view_models == []
+
+
+def test_panes_kept_keep_their_view_models(view_model: DocumentViewModel):
+    view_model.set_plots([PlotType.WAVEFORM] + [PlotType.TIME_SERIES] * 3)
+    first = view_model.time_series_view_models[0]
+
+    view_model.set_plots([PlotType.WAVEFORM, PlotType.TIME_SERIES])
+
+    assert view_model.time_series_view_models == [first]
+
+
 def test_set_plots_replaces_the_layout_and_emits_it(view_model: DocumentViewModel):
     load_signal(view_model, np.zeros(2000), fs=1000)
     view_model.update_spectrogram = lambda: None

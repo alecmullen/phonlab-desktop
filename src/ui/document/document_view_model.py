@@ -53,6 +53,7 @@ from ui.main.state.audio_open_options import AudioOpenOptionsState, ChannelMode
 from ui.spectral_slice.state.spectral_slice_action import SpectralSliceAction
 from ui.spectrogram.spectrogram_view_model import SpectrogramViewModel
 from ui.spectrogram.state.audio_prepped import AudioPrepped
+from ui.time_series.time_series_view_model import TimeSeriesViewModel
 from ui.waveform.audio_wave_view_model import AudioWaveViewModel
 from ui.waveform.state.audio_wave_action import (
     AudioFilterAction,
@@ -110,6 +111,8 @@ class DocumentViewModel(ViewModel):
         self.view_model_factory = view_model_factory
 
         self.audio_wave_view_models: list[AudioWaveViewModel] = []
+        # One for each time-series pane, top to bottom
+        self.time_series_view_models: list[TimeSeriesViewModel] = []
         self.spectrogram_view_model = view_model_factory.create(SpectrogramViewModel)
         self.annotation_view_model = view_model_factory.create(
             AnnotationViewModel, file_stem, dir_path
@@ -191,6 +194,7 @@ class DocumentViewModel(ViewModel):
             self._update_plot(plot_type)
 
         self.plot_layout_state = layout
+        self._fit_time_series_view_models()
         self.state_changed.emit(self.plot_layout_state)
 
     def set_plots(self, plots: Iterable[PlotType]):
@@ -201,6 +205,7 @@ class DocumentViewModel(ViewModel):
             return
 
         self.plot_layout_state = layout
+        self._fit_time_series_view_models()
         if self.primary_channel() is None:
             # Nothing to plot yet; the view lays out the plots once audio loads
             return
@@ -218,6 +223,18 @@ class DocumentViewModel(ViewModel):
             self.update_spectrogram()
         elif plot_type == PlotType.ANNOTATION:
             self.update_annotation_state()
+
+    def _fit_time_series_view_models(self):
+        """Keep a view model for each time-series pane. The panes kept keep their
+        view models (and so their data); those taken away go."""
+        count = self.plot_layout_state.time_series_count()
+        while len(self.time_series_view_models) < count:
+            self.time_series_view_models.append(
+                self.view_model_factory.create(TimeSeriesViewModel)
+            )
+        for view_model in self.time_series_view_models[count:]:
+            view_model.close_threads()
+        del self.time_series_view_models[count:]
 
     def load_audio(self, filepath: str | list[str], options: AudioOpenOptionsState):
         self.audio_options = options
@@ -1497,4 +1514,6 @@ class DocumentViewModel(ViewModel):
 
     def close_threads(self) -> None:
         self.audio_player.stop()
+        for view_model in self.time_series_view_models:
+            view_model.close_threads()
         return super().close_threads()
