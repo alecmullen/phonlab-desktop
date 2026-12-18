@@ -232,6 +232,16 @@ class DocumentViewModel(ViewModel):
             self.update_spectrogram()
         elif plot_type == PlotType.ANNOTATION:
             self.update_annotation_state()
+        elif plot_type == PlotType.TIME_SERIES:
+            self.update_time_series()
+
+    def update_time_series(self):
+        """Give each time-series pane the audio its functions run on"""
+        primary_channel = self.primary_channel()
+        if primary_channel is None:
+            return
+        for view_model in self.time_series_view_models:
+            view_model.set_audio(primary_channel.x, primary_channel.fs)
 
     def _fit_time_series_view_models(self):
         """Keep a view model for each time-series pane. The panes kept keep their
@@ -241,6 +251,7 @@ class DocumentViewModel(ViewModel):
             self.time_series_view_models.append(
                 self.view_model_factory.create(TimeSeriesViewModel)
             )
+        self.update_time_series()
         for view_model in self.time_series_view_models[count:]:
             view_model.close_threads()
         del self.time_series_view_models[count:]
@@ -313,6 +324,7 @@ class DocumentViewModel(ViewModel):
             self.channel_state, primary_channel=primary_channel_idx
         )
         self.update_audio_waveform()
+        self.update_time_series()
 
         self.remove_selection()
         self.remove_mark()
