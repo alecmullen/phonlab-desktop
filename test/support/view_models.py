@@ -65,6 +65,7 @@ from core.settings.load_display_plan import LoadDisplayPlan
 from core.settings.load_tier_layout import LoadTierLayout
 from core.settings.save_display_plan import SaveDisplayPlan
 from core.settings.save_tier_layout import SaveTierLayout
+from core.settings.time_series_plan import LoadTimeSeriesPlan, SaveTimeSeriesPlan
 from core.spectrogram.compute_sgram import ComputeSpectrogram
 from core.spectrogram.compute_sgram_mmap import ComputeSpectrogramMmap
 from core.time_series.compute_time_series import ComputeTimeSeries
@@ -225,6 +226,8 @@ def make_main_view_model(
     save_tier_layout: SaveTierLayout | None = None,
     load_export_folders: LoadExportFolders | None = None,
     save_export_folders: SaveExportFolders | None = None,
+    load_time_series_plan: LoadTimeSeriesPlan | None = None,
+    save_time_series_plan: SaveTimeSeriesPlan | None = None,
     warm_up_formants: WarmUpFormantTracking | None = None,
     close_project_database: Callable[[str], None] | None = None,
 ) -> MainViewModel:
@@ -237,6 +240,9 @@ def make_main_view_model(
     if load_export_folders is None:
         load_export_folders = mock_use_case(LoadExportFolders)
         load_export_folders.return_value = {}
+    if load_time_series_plan is None:
+        load_time_series_plan = mock_use_case(LoadTimeSeriesPlan)
+        load_time_series_plan.return_value = None
     repository = repository or SeedableAnnotationRepository()
     add_project_files = AddProjectFiles(repository, ParseTextGrid(repository))
     return MainViewModel(
@@ -246,6 +252,8 @@ def make_main_view_model(
         save_tier_layout or mock_use_case(SaveTierLayout),
         load_export_folders,
         save_export_folders or mock_use_case(SaveExportFolders),
+        load_time_series_plan,
+        save_time_series_plan or mock_use_case(SaveTimeSeriesPlan),
         warm_up_formants or mock_use_case(WarmUpFormantTracking),
         lambda _dir_path: add_project_files,
         lambda _dir_path: RebuildProject(
