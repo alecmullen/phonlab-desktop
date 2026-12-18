@@ -76,6 +76,11 @@ class DocumentPlot(pg.PlotItem):
             x = self.getViewBox().mapSceneToView(pos).x()
             self.cursor_line.setPos(x)
 
+    def status_text(self, view_point: QPointF) -> str:
+        """What the status bar says after the cursor time while the mouse is at
+        `view_point`, in this plot's coordinates. Empty to say nothing more."""
+        return ""
+
     def set_mark_position(self, x: float, visible: bool):
         self.mark_line.setPos(x)
         self.mark_line.setVisible(visible)
