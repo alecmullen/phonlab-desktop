@@ -1,4 +1,5 @@
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 from PyQt6.QtCore import pyqtSlot
@@ -9,8 +10,10 @@ from core.time_series.time_series_functions import (
     DEFAULT_COLUMNS,
     TIME_SERIES_FUNCTIONS,
 )
+from core.time_series.write_time_series_csv import WriteTimeSeriesCsv
 from ui.base.view_model import ViewModel
 from ui.time_series.state.time_series_state import (
+    TimeSeriesExported,
     TimeSeriesSourceState,
     TimeSeriesState,
     to_time_series_options,
@@ -24,14 +27,23 @@ class TimeSeriesViewModel(ViewModel):
     """The data of one time-series pane: where it comes from, and the audio a
     phonlab function is run on. Until a source is chosen, the pane is empty."""
 
-    def __init__(self, compute_time_series: ComputeTimeSeries):
+    def __init__(
+        self,
+        compute_time_series: ComputeTimeSeries,
+        write_time_series_csv: WriteTimeSeriesCsv,
+    ):
         super().__init__()
         self.compute_time_series_use_case = compute_time_series
+        self.write_time_series_csv_use_case = write_time_series_csv
         self.state = TimeSeriesState()
         self.series = TimeSeries()
         self.shown: list[str] = []
         self.x: np.ndarray | None = None
         self.fs = 0
+        # The recording's sound file, and the folder each kind of data was last
+        # exported to
+        self.audio_path: str | None = None
+        self.export_folders: dict[str, str] = {}
 
     @staticmethod
     def function_names() -> list[str]:
@@ -97,6 +109,29 @@ class TimeSeriesViewModel(ViewModel):
             return
         self.shown = [name for name in self.series.names if name in names]
         self._emit(to_time_series_state(source, self.series, self.shown))
+
+    def set_recording(self, audio_path: str | None, export_folders: dict[str, str]):
+        self.audio_path = audio_path
+        self.export_folders = export_folders
+
+    def default_export_path(self) -> str:
+        """The recording's name with `.csv`, in the folder this kind of data was last
+        exported to, else in the recording's own folder"""
+        audio = Path(self.audio_path or "data")
+        source = self.state.source
+        kind = "" if source is None else source.name
+        folder = self.export_folders.get(kind) or str(audio.parent)
+        return str(Path(folder, audio.stem + ".csv"))
+
+    def export_csv(self, path: str):
+        """Write every column of the data to `path`"""
+        source = self.state.source
+        if source is None:
+            return
+        self.write_time_series_csv_use_case(self.series, path)
+        folder = str(Path(path).parent)
+        if self.export_folders.get(source.name) != folder:
+            self.state_changed.emit(TimeSeriesExported(source.name, folder))
 
     def status_text(self, t: float) -> str:
         """The value of each column shown at time `t`, for the status bar"""

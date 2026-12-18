@@ -2,7 +2,13 @@ import numpy as np
 import pyqtgraph as pg
 from PyQt6.QtCore import QPointF, Qt, pyqtSlot
 from PyQt6.QtGui import QAction, QColor, QCursor
-from PyQt6.QtWidgets import QGraphicsProxyWidget, QMenu, QPushButton, QWidget
+from PyQt6.QtWidgets import (
+    QFileDialog,
+    QGraphicsProxyWidget,
+    QMenu,
+    QPushButton,
+    QWidget,
+)
 
 from ui.base.state import State
 from ui.common.context_menu_hint import ContextMenuHintAction
@@ -113,6 +119,9 @@ class TimeSeriesPlot(DocumentPlot):
         )
         self.voiced_action.triggered.connect(self.view_model.set_voiced_only)
         menu.addAction(self.voiced_action)
+        self.export_action = ContextMenuHintAction(self.tr("Export CSV…"), parent=self)
+        self.export_action.triggered.connect(self.export_csv)
+        menu.addAction(self.export_action)
         self.ctrlMenu.menuAction().setVisible(False)
 
         self.show_state(self.view_model.state)
@@ -163,6 +172,17 @@ class TimeSeriesPlot(DocumentPlot):
         if dialog.exec():
             self.view_model.set_columns(dialog.chosen())
 
+    @pyqtSlot()
+    def export_csv(self):
+        path, _ = QFileDialog.getSaveFileName(
+            None,
+            self.tr("Export time-series data"),
+            self.view_model.default_export_path(),
+            self.tr("CSV files (*.csv)"),
+        )
+        if path:
+            self.view_model.export_csv(path)
+
     # ----- drawing -----
 
     @pyqtSlot(object)
@@ -174,6 +194,7 @@ class TimeSeriesPlot(DocumentPlot):
         self.state = state
         self.choose_proxy.setVisible(state.source is None)
         self.choose_data_action.setEnabled(bool(state.available))
+        self.export_action.setEnabled(bool(state.available) and not state.is_loading)
         # setChecked() sends `toggled` but not `triggered`, so this asks nothing
         self.voiced_action.setEnabled(state.source is not None)
         self.voiced_action.setChecked(

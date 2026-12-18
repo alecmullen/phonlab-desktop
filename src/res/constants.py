@@ -7,6 +7,8 @@ PLAN_KEY = "plan"
 HIDDEN_TIERS_KEY = "hidden_tiers"
 TIER_ORDER_KEY = "tier_order"
 TIER_FONTS_KEY = "tier_fonts"
+# Where each kind of time-series data was last exported to
+EXPORT_FOLDERS_KEY = "export_folders"
 
 # -- Files --
 # Opening either of these opens the directory that holds it as a project
