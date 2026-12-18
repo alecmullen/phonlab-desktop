@@ -40,7 +40,14 @@ from ui.spectral_slice.state.spectral_slice_action import SpectralSliceAction
 from ui.spectrogram.spectrogram_view_model import SpectrogramViewModel
 from ui.spectrogram.state.audio_prepped import AudioPrepped
 from ui.spectrogram.state.spectrogram_state import SpectrogramState
-from ui.time_series.state.time_series_state import TimeSeriesExported
+from ui.time_series.state.time_series_state import (
+    TimeSeriesExported,
+    TimeSeriesPlanEntry,
+    TimeSeriesPlanState,
+    TimeSeriesSourceChosen,
+    TimeSeriesSourceState,
+    TimeSeriesState,
+)
 
 
 @pytest.fixture
@@ -461,6 +468,47 @@ def test_time_series_panes_get_the_export_folders_and_tell_of_exports(
     pane.state_changed.emit(TimeSeriesExported("get_f0", "/elsewhere"))
 
     assert emitted == [TimeSeriesExported("get_f0", "/elsewhere")]
+
+
+F0_ENTRY = TimeSeriesPlanEntry(TimeSeriesSourceState("get_f0", step=0.01))
+
+
+def test_panes_start_with_the_plans_source_and_new_panes_too(
+    view_model: DocumentViewModel,
+):
+    view_model.toggle_plot(PlotType.TIME_SERIES)
+
+    view_model.set_time_series_plan((None, F0_ENTRY))
+    view_model.set_time_series_count(2)
+
+    first, second = view_model.time_series_view_models
+    assert first.state.source is None
+    assert second.state.source == F0_ENTRY.source
+
+
+def test_the_plan_leaves_a_pane_that_has_a_source(view_model: DocumentViewModel):
+    view_model.toggle_plot(PlotType.TIME_SERIES)
+    [pane] = view_model.time_series_view_models
+    own = TimeSeriesSourceState("get_f0", f0_min=100)
+    pane.choose_source(own)
+
+    view_model.set_time_series_plan((F0_ENTRY,))
+
+    assert pane.state.source == own
+
+
+def test_a_users_choice_sends_the_documents_plan(view_model: DocumentViewModel):
+    view_model.set_time_series_count(2)
+    emitted = []
+    view_model.subscribe(emitted.append)
+    pane = view_model.time_series_view_models[1]
+    pane.state = TimeSeriesState(source=F0_ENTRY.source)
+
+    pane.state_changed.emit(TimeSeriesSourceChosen())
+
+    assert emitted == [
+        TimeSeriesPlanState((None, TimeSeriesPlanEntry(F0_ENTRY.source)))
+    ]
 
 
 def test_panes_kept_keep_their_view_models(view_model: DocumentViewModel):

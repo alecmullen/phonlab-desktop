@@ -53,7 +53,12 @@ from ui.main.state.audio_open_options import AudioOpenOptionsState, ChannelMode
 from ui.spectral_slice.state.spectral_slice_action import SpectralSliceAction
 from ui.spectrogram.spectrogram_view_model import SpectrogramViewModel
 from ui.spectrogram.state.audio_prepped import AudioPrepped
-from ui.time_series.state.time_series_state import TimeSeriesExported
+from ui.time_series.state.time_series_state import (
+    TimeSeriesExported,
+    TimeSeriesPlanEntry,
+    TimeSeriesPlanState,
+    TimeSeriesSourceChosen,
+)
 from ui.time_series.time_series_view_model import TimeSeriesViewModel
 from ui.waveform.audio_wave_view_model import AudioWaveViewModel
 from ui.waveform.state.audio_wave_action import (
@@ -118,6 +123,8 @@ class DocumentViewModel(ViewModel):
         # last exported to
         self.audio_path: str | None = None
         self.export_folders: dict[str, str] = {}
+        # The kind of source each new pane starts with, top to bottom
+        self.time_series_plan: tuple[TimeSeriesPlanEntry | None, ...] = ()
         self.spectrogram_view_model = view_model_factory.create(SpectrogramViewModel)
         self.annotation_view_model = view_model_factory.create(
             AnnotationViewModel, file_stem, dir_path
@@ -261,6 +268,7 @@ class DocumentViewModel(ViewModel):
                 self.audio_path, self.export_folders, self.dir_path, self.file_stem
             )
             self.time_series_view_models.append(view_model)
+            self._apply_plan(len(self.time_series_view_models) - 1)
         self.update_time_series()
         for view_model in self.time_series_view_models[count:]:
             view_model.close_threads()
@@ -270,6 +278,23 @@ class DocumentViewModel(ViewModel):
     def on_time_series_state_changed(self, model: State):
         if isinstance(model, TimeSeriesExported):
             self.state_changed.emit(model)
+        elif isinstance(model, TimeSeriesSourceChosen):
+            entries = tuple(vm.plan_entry() for vm in self.time_series_view_models)
+            self.state_changed.emit(TimeSeriesPlanState(entries))
+
+    def set_time_series_plan(self, plan: tuple[TimeSeriesPlanEntry | None, ...]):
+        """Start each pane with no source yet with the kind of source in `plan`"""
+        self.time_series_plan = plan
+        for index in range(len(self.time_series_view_models)):
+            self._apply_plan(index)
+
+    def _apply_plan(self, index: int):
+        view_model = self.time_series_view_models[index]
+        entry = (
+            self.time_series_plan[index] if index < len(self.time_series_plan) else None
+        )
+        if entry is not None and view_model.state.source is None:
+            view_model.apply_plan_entry(entry)
 
     def set_export_folders(self, folders: dict[str, str]):
         """Where each kind of time-series data was last exported to"""
