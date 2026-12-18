@@ -14,9 +14,9 @@ from core.spectrogram.entity.spectrogram import Spectrogram
 from core.spectrogram.entity.spectrogram_mmap import SpectrogramMmap
 from core.spectrogram.entity.spectrogram_type import SpectrogramType
 from core.time_series.entity.time_series import TimeSeries
+from core.time_series.track_time_series import TrackTimeSeries
 from core.track_formants.entity.formant_method import FormantMethod
 from core.track_formants.entity.formant_options import FormantOptions
-from core.track_formants.track_formants import TrackFormants
 from res.constants import MAX_SGRAM_LENGTH, SPECTROGRAM_PERCENTILE_SAMPLE_SIZE
 from ui.base.state import State
 from ui.document.state.audio_channel_state import AudioChannelState
@@ -902,8 +902,8 @@ def test_prep_audio_drops_the_formants_of_the_audio_it_replaces(
 def test_formants_asked_for_before_the_audio_is_ready_are_tracked_once_it_is(
     qtbot: QtBot, fake_job_manager: type[FakeJobManager]
 ):
-    track_formants = mock_use_case(TrackFormants)
-    view_model = make_spectrogram_view_model(track_formants=track_formants)
+    track_formants = mock_use_case(TrackTimeSeries)
+    view_model = make_spectrogram_view_model(track_time_series=track_formants)
     settings = FormantSettingsState(FormantMethodState.LPC)
 
     view_model.track_formants(settings)
@@ -951,9 +951,9 @@ def test_a_new_sample_rate_for_the_spectrogram_keeps_the_formants(
 
 
 def make_formant_view_model(
-    track_formants: TrackFormants | None = None,
+    track_formants: TrackTimeSeries | None = None,
 ) -> SpectrogramViewModel:
-    view_model = make_spectrogram_view_model(track_formants=track_formants)
+    view_model = make_spectrogram_view_model(track_time_series=track_formants)
     view_model.raw_audio_state = AudioChannelState(np.zeros(4000), 1000)
     view_model.prepped_audio_state = AudioChannelState(np.zeros(8000), 2000)
     view_model.window_state = SpectrogramWindowState(2000, 6000)  # 1 s to 3 s
@@ -970,7 +970,7 @@ def test_track_formants_tracks_raw_audio_nearest_the_window_first(
     qtbot: QtBot,
     fake_job_manager: type[FakeJobManager],
 ):
-    track_formants = mock_use_case(TrackFormants)
+    track_formants = mock_use_case(TrackTimeSeries)
     view_model = make_formant_view_model(track_formants)
     settings = FormantSettingsState(
         FormantMethodState.TVLP, 0.9, order=12, top_frequency=7000, median_f0=120
@@ -979,10 +979,10 @@ def test_track_formants_tracks_raw_audio_nearest_the_window_first(
     view_model.track_formants(settings)
 
     assert view_model.formant_settings == settings
-    x, fs, options, priority_sec = track_formants.call_args.args
+    x, fs, measure, priority_sec = track_formants.call_args.args
     assert len(x) == 4000  # the whole file
     assert fs == 1000
-    assert options == FormantOptions(
+    assert measure.options == FormantOptions(
         FormantMethod.TVLP, 0.9, order=12, top_frequency=7000, median_f0=120
     )
     assert priority_sec == 1.0  # the window starts at 1 s
@@ -1225,8 +1225,8 @@ def test_dots_are_hidden_when_the_window_is_too_long_to_show_a_spectrogram(
 
 
 def test_track_formants_does_nothing_without_audio(qtbot: QtBot):
-    track_formants = mock_use_case(TrackFormants)
-    view_model = make_spectrogram_view_model(track_formants=track_formants)
+    track_formants = mock_use_case(TrackTimeSeries)
+    view_model = make_spectrogram_view_model(track_time_series=track_formants)
 
     view_model.track_formants(FormantSettingsState())
 

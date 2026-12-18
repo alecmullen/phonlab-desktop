@@ -74,8 +74,8 @@ from core.time_series.list_time_series_files import ListTimeSeriesFiles
 from core.time_series.mask_voiceless_frames import MaskVoicelessFrames
 from core.time_series.preview_time_series_file import PreviewTimeSeriesFile
 from core.time_series.read_time_series_file import ReadTimeSeriesFile
+from core.time_series.track_time_series import TrackTimeSeries
 from core.time_series.write_time_series_csv import WriteTimeSeriesCsv
-from core.track_formants.track_formants import TrackFormants
 from core.track_formants.warm_up_formants import WarmUpFormantTracking
 from core.transform_audio.filter_audio import FilterAudio
 from core.transform_audio.prep_audio import PrepAudio
@@ -336,13 +336,13 @@ def make_time_series_view_model(
 
 
 def make_spectrogram_view_model(
-    track_formants: TrackFormants | None = None,
+    track_time_series: TrackTimeSeries | None = None,
     prep_audio: PrepAudio | None = None,
     compute_spectrogram: ComputeSpectrogram | None = None,
     compute_spectrogram_mmap: ComputeSpectrogramMmap | None = None,
 ) -> SpectrogramViewModel:
     return SpectrogramViewModel(
-        track_formants or mock_use_case(TrackFormants),
+        track_time_series or mock_use_case(TrackTimeSeries),
         prep_audio or mock_use_case(PrepAudio),
         compute_spectrogram or mock_use_case(ComputeSpectrogram),
         compute_spectrogram_mmap or mock_use_case(ComputeSpectrogramMmap),
