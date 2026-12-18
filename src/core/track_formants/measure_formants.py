@@ -7,6 +7,7 @@ import phonlab as phon
 from core.track_formants.entity.formant_method import FormantMethod
 from core.track_formants.entity.formant_options import FormantOptions
 from core.track_formants.formant_lock import FORMANT_LOCK
+from core.voicing.voiceless_frames import without_voiceless_frames
 from res.constants import FORMANT_LPC_SAMPLE_RATE
 
 FORMANT_COLUMNS = ["F1", "F2", "F3", "F4"]
@@ -22,7 +23,9 @@ def measure_formants(x: np.ndarray, fs: int, options: FormantOptions) -> pd.Data
     # missing formants are NaN
     df = _track(x, fs, options).reindex(columns=["sec", *FORMANT_COLUMNS])
     if options.voiced_only:
-        df = _without_voiceless_frames(df, x, fs, options.voicing_threshold)
+        df = without_voiceless_frames(
+            df, x, fs, options.voicing_threshold, FORMANT_COLUMNS
+        )
     return df[["sec", *FORMANT_COLUMNS]]
 
 
@@ -75,17 +78,6 @@ def _track(x: np.ndarray, fs: int, options: FormantOptions) -> pd.DataFrame:
                     step=step,
                     length=length,
                 )
-
-
-def _without_voiceless_frames(
-    df: pd.DataFrame, x: np.ndarray, fs: int, threshold: float
-) -> pd.DataFrame:
-    """`df` with the formants of frames that phon.VAD() finds voiceless set
-    to NaN"""
-    vad = phon.VAD(x, fs, threshold=threshold)
-    df = phon.align_timeseries(df, vad, ts="sec", other_columns=["voiced"])
-    df.loc[~df["voiced"].astype(bool), FORMANT_COLUMNS] = np.nan
-    return df
 
 
 def with_chosen_order(
