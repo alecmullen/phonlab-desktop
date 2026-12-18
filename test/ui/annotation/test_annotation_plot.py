@@ -978,3 +978,45 @@ def test_search_action_without_a_tier_passes_invalid_index(qtbot: QtBot):
     plot.search_tier_action.trigger()
 
     assert searched == [-1]
+
+
+# --------------------------- status text ---------------------------
+
+
+def populated_plot(qtbot: QtBot) -> AnnotationPlot:
+    """A plot showing one tier with "one" from 0 to 1 s and "two" from 1 to 4 s, as
+    far as its status text knows"""
+    plot = AnnotationPlot(make_annotation_view_model())
+    plot.annotation_state = AnnotationState(
+        nodes={i: AnnotationNodeState(i, x) for i, x in enumerate([0.0, 1.0, 4.0])},
+        types=[
+            AnnotationTypeState(
+                "word",
+                [
+                    AnnotationLabelState(1, 0, 1, "one"),
+                    AnnotationLabelState(2, 1, 2, "two"),
+                ],
+            )
+        ],
+    )
+    return plot
+
+
+def test_status_text_is_the_label_under_the_mouse(qtbot: QtBot):
+    plot = populated_plot(qtbot)
+
+    assert plot.status_text(QPointF(0.5, 0.5)) == "word: “one”"
+    assert plot.status_text(QPointF(2.0, 0.5)) == "word: “two”"
+
+
+def test_status_text_is_the_tier_name_between_labels(qtbot: QtBot):
+    plot = populated_plot(qtbot)
+
+    assert plot.status_text(QPointF(4.5, 0.5)) == "word"
+
+
+def test_status_text_is_empty_off_the_tiers(qtbot: QtBot):
+    plot = populated_plot(qtbot)
+
+    assert plot.status_text(QPointF(0.5, 1.5)) == ""
+    assert plot.status_text(QPointF(0.5, -0.05)) == ""

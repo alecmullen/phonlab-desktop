@@ -68,6 +68,8 @@ class AnnotationPlot(DocumentPlot):
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
 
         self.shortcuts_active = True
+        # What the plot shows, for the status bar
+        self.annotation_state = AnnotationState()
         self.update_create_label_enabled()
 
         self.toggle_loading_overlay(self.view_model.loading_state.is_loading)
@@ -181,6 +183,7 @@ class AnnotationPlot(DocumentPlot):
         self.clear_annotations()
         self.label_view = None
 
+        self.annotation_state = annotation_state
         nodes = annotation_state.nodes
         types = annotation_state.types
 
@@ -276,6 +279,24 @@ class AnnotationPlot(DocumentPlot):
             ):
                 return label_view_state
         return None
+
+    def status_text(self, view_point: QPointF) -> str:
+        """The tier under the mouse, and the text of its label at that time"""
+        types = self.annotation_state.types
+        y = view_point.y()
+        if not 0 <= y < len(types):
+            return ""
+        tier = types[int(y)]
+        nodes = self.annotation_state.nodes
+        for label in tier.labels:
+            start, end = nodes.get(label.s_node), nodes.get(label.e_node)
+            if (
+                start is not None
+                and end is not None
+                and start.x <= view_point.x() < end.x
+            ):
+                return self.tr("{}: “{}”").format(tier.type, label.label)
+        return tier.type
 
     def handle_single_click(self, scene_pos: QPointF) -> bool:
         """A click on a label edits its text. Returns whether it was on a label"""
