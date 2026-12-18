@@ -20,6 +20,8 @@ from ui.base.view_model import ViewModel
 from ui.time_series.state.time_series_state import (
     TimeSeriesExported,
     TimeSeriesFileState,
+    TimeSeriesPlanEntry,
+    TimeSeriesSourceChosen,
     TimeSeriesSourceState,
     TimeSeriesState,
     to_time_series_options,
@@ -62,6 +64,11 @@ class TimeSeriesViewModel(ViewModel):
         self.file_stem: str | None = None
         # The recording's files of time-series data, by path
         self.files: dict[str, TimeSeriesFile] | None = None
+        # The columns to show once a source given by a plan entry has its data
+        self.wanted_columns: tuple[str, ...] | None = None
+        # Whether the source getting its data is the user's choice, which is told
+        # once its columns are known
+        self.user_chose = False
 
     @staticmethod
     def function_names() -> list[str]:
@@ -83,6 +90,35 @@ class TimeSeriesViewModel(ViewModel):
             self._compute(source)
 
     def choose_source(self, source: TimeSeriesSourceState):
+        """The user gives the pane a source"""
+        self.wanted_columns = None
+        self.user_chose = True
+        self._compute(source)
+
+    def plan_entry(self) -> TimeSeriesPlanEntry | None:
+        """The kind of source the pane has, for the same pane of another recording;
+        None if it has none, or a file another recording has none like"""
+        source = self.state.source
+        if source is None or (source.is_file and not source.name):
+            return None
+        return TimeSeriesPlanEntry(
+            replace(source, path=""), source.is_file, tuple(self.shown)
+        )
+
+    def apply_plan_entry(self, entry: TimeSeriesPlanEntry):
+        """Give the pane the kind of source another recording's pane had: the same
+        function and settings, or this recording's file of the same kind, if it
+        has one"""
+        source = entry.source
+        if entry.from_file:
+            path = next(
+                (f.path for f in self.data_files() if f.kind == source.name), None
+            )
+            if path is None:
+                return
+            source = replace(source, path=path)
+        self.wanted_columns = entry.columns or None
+        self.user_chose = False
         self._compute(source)
 
     def data_files(self) -> list[TimeSeriesFileState]:
@@ -148,12 +184,18 @@ class TimeSeriesViewModel(ViewModel):
         if source != self.state.source:
             return  # another source was chosen meanwhile
         self.series = series
-        if not (self.shown and set(self.shown) <= set(series.names)):
+        if self.wanted_columns is not None:
+            self.shown = [name for name in series.names if name in self.wanted_columns]
+            self.wanted_columns = None
+        elif not (self.shown and set(self.shown) <= set(series.names)):
             # A new kind of data: show its default columns. The same kind measured
             # again (new settings or audio) keeps the columns chosen.
             defaults = DEFAULT_COLUMNS.get(source.name, series.names[:1])
             self.shown = [name for name in defaults if name in series.columns]
         self._emit(to_time_series_state(source, series, self.shown))
+        if self.user_chose:
+            self.user_chose = False
+            self.state_changed.emit(TimeSeriesSourceChosen())
 
     def set_voiced_only(self, voiced_only: bool):
         """Blank the frames phon.VAD() finds voiceless, or stop blanking them, by
@@ -161,6 +203,7 @@ class TimeSeriesViewModel(ViewModel):
         source = self.state.source
         if source is None or source.voiced_only == voiced_only:
             return
+        self.user_chose = True
         self._compute(replace(source, voiced_only=voiced_only))
 
     def set_columns(self, names: list[str]):
@@ -170,6 +213,7 @@ class TimeSeriesViewModel(ViewModel):
             return
         self.shown = [name for name in self.series.names if name in names]
         self._emit(to_time_series_state(source, self.series, self.shown))
+        self.state_changed.emit(TimeSeriesSourceChosen())
 
     def set_recording(
         self,

@@ -89,6 +89,31 @@ class TimeSeriesExported(State):
     folder: str
 
 
+@dataclass(frozen=True)
+class TimeSeriesPlanEntry(State):
+    """The kind of source a pane had, to give the same pane of another recording:
+    a phonlab function and its settings, or with `from_file`, the recording's own
+    file of the kind of file `source.name` (`source.path` is then empty); and the
+    `columns` shown"""
+
+    source: TimeSeriesSourceState
+    from_file: bool = False
+    columns: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class TimeSeriesPlanState(State):
+    """The kind of source of each of a document's panes, top to bottom; None for a
+    pane that has none another recording could have. Sent when the user chooses."""
+
+    entries: tuple[TimeSeriesPlanEntry | None, ...]
+
+
+@dataclass(frozen=True)
+class TimeSeriesSourceChosen(State):
+    """The user gave a pane a source, or chose what it shows of it"""
+
+
 def to_time_series_state(
     source: TimeSeriesSourceState, series: TimeSeries, shown: list[str]
 ) -> TimeSeriesState:

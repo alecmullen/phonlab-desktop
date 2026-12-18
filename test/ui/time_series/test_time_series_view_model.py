@@ -8,6 +8,8 @@ from core.time_series.entity.time_series_file import TimeSeriesFile
 from ui.time_series.state.time_series_state import (
     TimeSeriesExported,
     TimeSeriesFileState,
+    TimeSeriesPlanEntry,
+    TimeSeriesSourceChosen,
     TimeSeriesSourceState,
 )
 from ui.time_series.time_series_view_model import COMPUTE_KEY, TimeSeriesViewModel
@@ -254,3 +256,72 @@ def test_new_audio_does_not_read_a_file_again(qtbot, tmp_path):  # noqa: ANN001
     view_model.set_audio(tone(), FS)
 
     assert emitted == []
+
+
+def chosen_by_user(view_model: TimeSeriesViewModel) -> list[object]:
+    told: list[object] = []
+    view_model.subscribe(
+        lambda state: (
+            told.append(state) if isinstance(state, TimeSeriesSourceChosen) else None
+        )
+    )
+    return told
+
+
+def test_a_users_choice_is_told_once_its_data_comes(qtbot):  # noqa: ANN001
+    view_model = make_time_series_view_model()
+    view_model.set_audio(tone(), FS)
+    told = chosen_by_user(view_model)
+
+    view_model.choose_source(GET_F0)
+    assert told == []
+    run_job(view_model)
+
+    assert told == [TimeSeriesSourceChosen()]
+    assert view_model.plan_entry() == TimeSeriesPlanEntry(GET_F0, False, ("f0",))
+
+
+def test_a_function_entry_gives_the_same_settings_and_columns(qtbot):  # noqa: ANN001
+    view_model = make_time_series_view_model()
+    view_model.set_audio(tone(), FS)
+    told = chosen_by_user(view_model)
+    source = TimeSeriesSourceState("get_f0", step=0.01)
+
+    view_model.apply_plan_entry(TimeSeriesPlanEntry(source, False, ("rms", "HNR")))
+    run_job(view_model)
+
+    assert view_model.state.source == source
+    assert [trace.name for trace in view_model.state.traces] == ["rms", "HNR"]
+    assert told == []  # not the user's choice
+
+
+def test_a_file_entry_gives_this_recordings_file_of_the_kind(qtbot, tmp_path):  # noqa: ANN001
+    view_model = make_time_series_view_model()
+    path = write_track(tmp_path)
+    view_model.files = {path: TimeSeriesFile("pitch", path)}
+    entry = TimeSeriesPlanEntry(TimeSeriesSourceState("pitch"), True, ())
+
+    view_model.apply_plan_entry(entry)
+
+    assert view_model.state.source == TimeSeriesSourceState("pitch", path)
+    assert view_model.plan_entry() == TimeSeriesPlanEntry(
+        TimeSeriesSourceState("pitch"), True, tuple(view_model.shown)
+    )
+
+
+def test_a_file_entry_of_a_kind_the_recording_lacks_leaves_the_pane_empty(qtbot):  # noqa: ANN001
+    view_model = make_time_series_view_model()
+    view_model.files = {}
+
+    view_model.apply_plan_entry(
+        TimeSeriesPlanEntry(TimeSeriesSourceState("pitch"), True, ())
+    )
+
+    assert view_model.state.source is None
+
+
+def test_a_file_from_outside_the_project_is_no_entry(qtbot, tmp_path):  # noqa: ANN001
+    view_model = make_time_series_view_model()
+    view_model.choose_source(TimeSeriesSourceState("", write_track(tmp_path)))
+
+    assert view_model.plan_entry() is None
