@@ -24,6 +24,8 @@ PLOT_ROW_WEIGHT = {
     PlotType.ANNOTATION: 50,
     PlotType.TIME_SERIES: 60,
 }
+# The most time-series panes a document offers to show
+MAX_TIME_SERIES_PANES = 4
 
 # -- Document Plot --
 LEFT_AXIS_WIDTH = 70
@@ -181,4 +183,9 @@ QToolBar QToolButton:checked {
     border-color: #2f6fc4;
 }
 QToolBar QToolButton:disabled { color: #8c8c8c; }
+QToolBar QToolButton[popupMode="1"] { padding-right: 18px; }
+QToolBar QToolButton::menu-button {
+    border-left: 1px solid #b8b8b8;
+    width: 16px;
+}
 """

@@ -8,11 +8,13 @@ from PyQt6.QtWidgets import (
     QDialog,
     QFileDialog,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QProgressDialog,
     QSizePolicy,
     QSplitter,
     QToolBar,
+    QToolButton,
     QWidget,
 )
 
@@ -23,7 +25,11 @@ from core.project.scan_project_files import (
     matching_annotation_files,
 )
 from core.settings.app_settings import settings
-from res.constants import PROJECT_MARKER_FILES, TOOLBAR_STYLE
+from res.constants import (
+    MAX_TIME_SERIES_PANES,
+    PROJECT_MARKER_FILES,
+    TOOLBAR_STYLE,
+)
 from ui.annotation.component.tier_display_dialog import TierDisplayDialog
 from ui.annotation.component.tier_font_dialog import TierFontDialog
 from ui.annotation.component.tier_search_dialog import TierSearchDialog
@@ -289,6 +295,19 @@ class MainWindow(QMainWindow):
             lambda: self.toggle_plot(PlotType.TIME_SERIES)
         )
 
+        # How many time-series panes to show
+        self.time_series_count_menu = QMenu(self.tr("Time-Series Panes"), self)
+        for count in range(1, MAX_TIME_SERIES_PANES + 1):
+            text = (
+                self.tr("1 pane") if count == 1 else self.tr("{} panes").format(count)
+            )
+            action = QAction(text, self.time_series_count_menu)
+            action.setCheckable(True)
+            action.triggered.connect(
+                lambda _=False, n=count: self.set_time_series_count(n)
+            )
+            self.time_series_count_menu.addAction(action)
+
         # Each view toggle and the kind of plot it shows or hides
         self.view_toggles = [
             (self.waveview_action, PlotType.WAVEFORM),
@@ -417,6 +436,7 @@ class MainWindow(QMainWindow):
             viewMenu.addAction(self.sgramview_action)
             viewMenu.addAction(self.annotationview_action)
             viewMenu.addAction(self.timeseriesview_action)
+            viewMenu.addMenu(self.time_series_count_menu)
             viewMenu.addAction(self.viewall_action)
             viewMenu.addAction(self.recenter_action)
             viewMenu.addSeparator()
@@ -437,7 +457,13 @@ class MainWindow(QMainWindow):
         toolbar.addAction(self.sgramview_action)
         if settings.enable_annotation:
             toolbar.addAction(self.annotationview_action)
-        toolbar.addAction(self.timeseriesview_action)
+        # The toggle, with an arrow beside it for the number of panes
+        time_series_button = QToolButton(toolbar)
+        time_series_button.setDefaultAction(self.timeseriesview_action)
+        time_series_button.setMenu(self.time_series_count_menu)
+        time_series_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        time_series_button.setToolButtonStyle(toolbar.toolButtonStyle())
+        toolbar.addWidget(time_series_button)
         toolbar.addAction(self.viewall_action)
         toolbar.addAction(self.recenter_action)
 
@@ -1496,6 +1522,18 @@ class MainWindow(QMainWindow):
         )
         for action, plot_type in self.view_toggles:
             action.setChecked(plot_type in plots)
+        count = plots.count(PlotType.TIME_SERIES)
+        for n, action in enumerate(self.time_series_count_menu.actions(), start=1):
+            action.setChecked(n == count)
+
+    def set_time_series_count(self, count: int):
+        """Show `count` time-series panes in the current document, and make its plots
+        the display plan"""
+        doc = self.get_current_document()
+        if doc:
+            doc.set_time_series_count(count)
+            self.view_model.set_display_plan(doc.view_model.plot_layout_state.plots)
+        self.sync_view_actions()
 
     def show_all(self):
         doc = self.get_current_document()

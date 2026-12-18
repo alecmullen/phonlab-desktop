@@ -120,3 +120,24 @@ def test_names_keep_repeated_panes():
     names = ["waveform", "time_series", "time_series"]
 
     assert plot_names(plots_from_names(names)) == names
+
+
+def test_with_time_series_count_sets_the_number_of_panes():
+    state = PlotLayoutState((PlotType.WAVEFORM, PlotType.ANNOTATION))
+
+    three = state.with_time_series_count(3)
+
+    assert three.plots == (
+        PlotType.WAVEFORM,
+        PlotType.TIME_SERIES,
+        PlotType.TIME_SERIES,
+        PlotType.TIME_SERIES,
+        PlotType.ANNOTATION,
+    )
+    assert three.with_time_series_count(0) == state
+
+
+def test_with_time_series_count_never_leaves_no_plot():
+    only_panes = PlotLayoutState((PlotType.TIME_SERIES,))
+
+    assert only_panes.with_time_series_count(0) == only_panes

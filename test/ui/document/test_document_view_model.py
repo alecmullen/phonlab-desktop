@@ -410,6 +410,29 @@ def test_a_time_series_pane_gets_a_view_model(view_model: DocumentViewModel):
     assert view_model.time_series_view_models == []
 
 
+def test_set_time_series_count_shows_that_many_panes(view_model: DocumentViewModel):
+    emitted = []
+    view_model.subscribe(emitted.append)
+
+    view_model.set_time_series_count(2)
+
+    assert view_model.plot_layout_state.time_series_count() == 2
+    assert len(view_model.time_series_view_models) == 2
+    assert emitted == [view_model.plot_layout_state]
+
+
+def test_set_time_series_count_to_the_same_count_does_nothing(
+    view_model: DocumentViewModel,
+):
+    view_model.set_time_series_count(1)
+    emitted = []
+    view_model.subscribe(emitted.append)
+
+    view_model.set_time_series_count(1)
+
+    assert emitted == []
+
+
 def test_panes_kept_keep_their_view_models(view_model: DocumentViewModel):
     view_model.set_plots([PlotType.WAVEFORM] + [PlotType.TIME_SERIES] * 3)
     first = view_model.time_series_view_models[0]
