@@ -15,7 +15,6 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Session, aliased, selectinload
 
-from core.project.entity.recording import RecordingUpsertResult
 from data.annotation.entity.annotation_label import AnnotationLabelEntity
 from data.annotation.entity.annotation_node import AnnotationNodeEntity
 from data.annotation.entity.annotation_type import AnnotationTypeEntity
@@ -364,7 +363,7 @@ class AnnotationDataSource(DataSource):
         recordings: list[RecordingEntity],
         all_talkers: list[str],
         remove_others: bool = True,
-    ) -> RecordingUpsertResult:
+    ) -> tuple[int, int, int]:
         """Creates or updates the annotation row of every recording in one
         transaction. With remove_others, rows of other recordings that hold no
         annotation content (no nodes and no tiers) are removed"""
@@ -438,7 +437,7 @@ class AnnotationDataSource(DataSource):
                         removed += 1
 
             session.commit()
-        return RecordingUpsertResult(created, updated, removed)
+        return created, updated, removed
 
     def _set_talker_links(
         self,

@@ -165,9 +165,10 @@ class DataAnnotationRepository(AnnotationRepository):
             for name in [*recording.talkers, *recording.channel_talkers.values()]
         ]
         entities = [recording_to_entity(recording) for recording in recordings]
-        return self.local_datasource.upsert_recordings(
+        result = self.local_datasource.upsert_recordings(
             entities, all_talkers, remove_others
         )
+        return RecordingUpsertResult(*result)
 
     def list_recordings(self) -> list[Recording]:
         channels = self.local_datasource.list_channels()
