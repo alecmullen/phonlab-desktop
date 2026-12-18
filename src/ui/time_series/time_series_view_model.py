@@ -247,6 +247,14 @@ class TimeSeriesViewModel(ViewModel):
         if self.export_folders.get(source.name) != folder:
             self.state_changed.emit(TimeSeriesExported(source.name, folder))
 
+    def set_columns(self, names: list[str]):
+        """Show the columns `names`, in the source's order"""
+        source = self.state.source
+        if source is None or self.state.is_loading:
+            return
+        self.shown = [name for name in self.series.names if name in names]
+        self._emit(to_time_series_state(source, self.series, self.shown))
+
     def status_text(self, t: float) -> str:
         """The value of each column shown at time `t`, for the status bar"""
         if self.state.is_loading:
