@@ -11,6 +11,8 @@ TIER_FONTS_KEY = "tier_fonts"
 EXPORT_FOLDERS_KEY = "export_folders"
 # The formant tracking settings a project opens with, if any
 FORMANTS_KEY = "formants"
+# Long recordings are measured over time a chunk of this many seconds at a time
+TIME_SERIES_CHUNK_SEC = 30
 # The source of each time-series pane, top to bottom
 TIME_SERIES_PLAN_KEY = "time_series"
 
@@ -147,7 +149,7 @@ FORMANT_TOP_FREQUENCY = 6000
 FORMANT_MEDIAN_F0 = 200
 FORMANT_DELTA_F = 1100
 FORMANT_LPC_SAMPLE_RATE = 12000
-FORMANT_CHUNK_SEC = 30
+# Audio analyzed each side of a chunk of formant tracking
 FORMANT_CHUNK_OVERLAP_SEC = 1
 
 # -- Audio Processing __
