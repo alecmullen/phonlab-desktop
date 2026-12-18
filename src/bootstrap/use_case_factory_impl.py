@@ -50,7 +50,10 @@ from core.settings.save_tier_layout import SaveTierLayout
 from core.spectrogram.compute_sgram import ComputeSpectrogram
 from core.spectrogram.compute_sgram_mmap import ComputeSpectrogramMmap
 from core.time_series.compute_time_series import ComputeTimeSeries
+from core.time_series.list_time_series_files import ListTimeSeriesFiles
+from core.time_series.mask_voiceless_frames import MaskVoicelessFrames
 from core.time_series.preview_time_series_file import PreviewTimeSeriesFile
+from core.time_series.read_time_series_file import ReadTimeSeriesFile
 from core.time_series.write_time_series_csv import WriteTimeSeriesCsv
 from core.track_formants.track_formants import TrackFormants
 from core.track_formants.warm_up_formants import WarmUpFormantTracking
@@ -70,6 +73,9 @@ class UseCaseFactory:
         self.track_formants = TrackFormants()
         self.compute_time_series = ComputeTimeSeries()
         self.write_time_series_csv = WriteTimeSeriesCsv()
+        self.read_time_series_file = ReadTimeSeriesFile()
+        self.mask_voiceless_frames = MaskVoicelessFrames()
+        self.list_time_series_files = ListTimeSeriesFiles(annotation_repository)
         self.load_export_folders = LoadExportFolders()
         self.save_export_folders = SaveExportFolders()
         self.warm_up_formants = WarmUpFormantTracking()
@@ -151,6 +157,12 @@ class UseCaseFactory:
             use_case = self.compute_time_series
         if use_case_type is WriteTimeSeriesCsv:
             use_case = self.write_time_series_csv
+        if use_case_type is ReadTimeSeriesFile:
+            use_case = self.read_time_series_file
+        if use_case_type is MaskVoicelessFrames:
+            use_case = self.mask_voiceless_frames
+        if use_case_type is ListTimeSeriesFiles:
+            use_case = self.list_time_series_files
         if use_case_type is LoadExportFolders:
             use_case = self.load_export_folders
         if use_case_type is SaveExportFolders:

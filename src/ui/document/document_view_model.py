@@ -253,9 +253,13 @@ class DocumentViewModel(ViewModel):
         view models (and so their data); those taken away go."""
         count = self.plot_layout_state.time_series_count()
         while len(self.time_series_view_models) < count:
-            view_model = self.view_model_factory.create(TimeSeriesViewModel)
+            view_model = self.view_model_factory.create(
+                TimeSeriesViewModel, self.dir_path
+            )
             view_model.subscribe(self.on_time_series_state_changed)
-            view_model.set_recording(self.audio_path, self.export_folders)
+            view_model.set_recording(
+                self.audio_path, self.export_folders, self.dir_path, self.file_stem
+            )
             self.time_series_view_models.append(view_model)
         self.update_time_series()
         for view_model in self.time_series_view_models[count:]:
@@ -271,7 +275,9 @@ class DocumentViewModel(ViewModel):
         """Where each kind of time-series data was last exported to"""
         self.export_folders = folders
         for view_model in self.time_series_view_models:
-            view_model.set_recording(self.audio_path, folders)
+            view_model.set_recording(
+                self.audio_path, folders, self.dir_path, self.file_stem
+            )
 
     def load_audio(self, filepath: str | list[str], options: AudioOpenOptionsState):
         # A recording of several channel files is named after its first
