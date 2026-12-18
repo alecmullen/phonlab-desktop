@@ -1,11 +1,8 @@
 from typing import Any
 
-from core.read_tiers.annotation_table import (
-    audio_duration,
-    load_table,
-    table_labels,
-)
+from core.read_tiers.annotation_table import load_table, table_labels
 from core.read_tiers.table_format import TableFormat
+from core.text_table.delimited_text import audio_duration
 
 
 def read_tier_table(

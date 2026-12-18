@@ -4,12 +4,8 @@ import pytest
 from support.audio_files import write_wavs
 
 from core.read_tiers.read_tier_table import read_tier_table
-from core.read_tiers.table_format import (
-    WHITESPACE,
-    ColumnRole,
-    TableFormat,
-    TimeUnit,
-)
+from core.read_tiers.table_format import ColumnRole, TableFormat, TimeUnit
+from core.text_table.delimited_text import WHITESPACE
 
 START, END, LABEL, UNKNOWN = (
     ColumnRole.START,

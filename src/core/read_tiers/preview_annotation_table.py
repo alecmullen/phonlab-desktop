@@ -1,9 +1,7 @@
 from core.base.use_case_sync import UseCaseSync
 from core.project.constants import TABLE_PREVIEW_ROWS
 from core.read_tiers.annotation_table import (
-    audio_duration,
     load_table,
-    number,
     resolve_unit,
     table_labels,
 )
@@ -13,6 +11,7 @@ from core.read_tiers.table_format import (
     TablePreview,
     TimeUnit,
 )
+from core.text_table.delimited_text import audio_duration, number
 
 
 class PreviewAnnotationTable(UseCaseSync[TablePreview]):
