@@ -11,6 +11,7 @@ from data.annotation.entity.annotation_label import AnnotationLabelEntity
 from data.annotation.entity.annotation_type import AnnotationTypeEntity
 from data.annotation.entity.recording import RecordingEntity
 from data.annotation.entity.recording_channel import RecordingChannelEntity
+from data.annotation.entity.recording_talker import RecordingTalkerEntity
 from data.annotation.entity.talker import TalkerEntity
 
 
@@ -92,7 +93,9 @@ def recording_to_entity(
             RecordingChannelEntity(
                 channel=channel,
                 audio_file=path,
-                talker=talkers[recording.channel_talkers[channel]],
+                talker=talkers[recording.channel_talkers[channel]]
+                if channel in recording.channel_talkers
+                else None,
             )
             for channel, path in recording.channel_files.items()
         ],
@@ -100,7 +103,10 @@ def recording_to_entity(
         video_file=recording.video_file,
         media_offset=recording.media_offset,
         target_talker=recording.target_talker,
-        talkers=[talkers[name] for name in recording.talkers],
+        talkers=[
+            RecordingTalkerEntity(talker=talkers[name])
+            for name in dict.fromkeys(recording.talkers)
+        ],
         fields=recording.fields,
     )
 
