@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 from PyQt6.QtCore import pyqtSlot
 
@@ -79,6 +81,14 @@ class TimeSeriesViewModel(ViewModel):
             defaults = DEFAULT_COLUMNS.get(source.name, series.names[:1])
             self.shown = [name for name in defaults if name in series.columns]
         self._emit(to_time_series_state(source, series, self.shown))
+
+    def set_voiced_only(self, voiced_only: bool):
+        """Blank the frames phon.VAD() finds voiceless, or stop blanking them, by
+        measuring again"""
+        source = self.state.source
+        if source is None or source.voiced_only == voiced_only:
+            return
+        self._compute(replace(source, voiced_only=voiced_only))
 
     def set_columns(self, names: list[str]):
         """Show the columns `names`, in the source's order"""
