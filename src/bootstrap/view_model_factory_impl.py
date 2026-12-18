@@ -48,6 +48,7 @@ from core.settings.save_tier_layout import SaveTierLayout
 from core.spectrogram.compute_sgram import ComputeSpectrogram
 from core.spectrogram.compute_sgram_mmap import ComputeSpectrogramMmap
 from core.time_series.compute_time_series import ComputeTimeSeries
+from core.time_series.preview_time_series_file import PreviewTimeSeriesFile
 from core.time_series.write_time_series_csv import WriteTimeSeriesCsv
 from core.track_formants.track_formants import TrackFormants
 from core.track_formants.warm_up_formants import WarmUpFormantTracking
@@ -216,6 +217,7 @@ class ViewModelFactoryImpl(ViewModelFactory):
             use_case_factory.provide(SaveProjectLayout),
             use_case_factory.provide(SuggestTalkerNames),
             use_case_factory.provide(PreviewAnnotationTable),
+            use_case_factory.provide(PreviewTimeSeriesFile),
         )
 
     def create_metadata_import_view_model(

@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
 )
 
 from ui.project_layout.component.annotation_table_dialog import AnnotationTableDialog
+from ui.project_layout.component.series_format_dialog import SeriesFormatDialog
 from ui.project_layout.project_layout_view_model import ProjectLayoutViewModel
 from ui.project_layout.state.project_layout_state import (
     FolderChoiceState,
@@ -27,6 +28,7 @@ from ui.project_layout.state.project_layout_state import (
 )
 
 ANNOTATION_KIND = "annotation"  # the kind of file that holds a tier of an annotation
+TIME_SERIES_KIND = "time_series"
 
 TEMPLATE_HELP = (
     "{name} is a field; {name:3} takes exactly 3 characters; {name:d} digits; "
@@ -435,9 +437,9 @@ class ProjectLayoutDialog(QDialog):
                 )
             )
             format_button = QPushButton(self.tr("Columns…"))
-            format_button.setEnabled(role.kind == ANNOTATION_KIND)
+            format_button.setEnabled(role.kind in (ANNOTATION_KIND, TIME_SERIES_KIND))
             format_button.clicked.connect(
-                lambda _=False, index=row: self.edit_annotation_table(index)
+                lambda _=False, index=row: self.edit_format(index)
             )
             tier_cell = QWidget()
             tier_layout = QHBoxLayout(tier_cell)
@@ -447,7 +449,7 @@ class ProjectLayoutDialog(QDialog):
 
             kind_combo = QComboBox()
             kind_combo.addItem(self.tr("Annotation"), ANNOTATION_KIND)
-            kind_combo.addItem(self.tr("Time series data"), "time_series")
+            kind_combo.addItem(self.tr("Time series data"), TIME_SERIES_KIND)
             kind_combo.addItem(self.tr("Other"), "other")
             kind_combo.setCurrentIndex(max(kind_combo.findData(role.kind), 0))
             kind_combo.currentIndexChanged.connect(
@@ -658,14 +660,20 @@ class ProjectLayoutDialog(QDialog):
     def on_kind_chosen(
         self, index: int, kind: str, tier: QLineEdit, button: QPushButton
     ):
-        """What a kind of extra file is. For an annotation, the user is asked how its
-        files are read as a table, as soon as it is chosen."""
-        annotation = kind == ANNOTATION_KIND
-        tier.setEnabled(annotation)
-        button.setEnabled(annotation)
+        """What a kind of extra file is. For an annotation or time series data, the
+        user is asked how its files are read, as soon as it is chosen."""
+        tier.setEnabled(kind == ANNOTATION_KIND)
+        button.setEnabled(kind in (ANNOTATION_KIND, TIME_SERIES_KIND))
         self.view_model.set_role_kind(index, kind)
-        if annotation:
+        self.edit_format(index)
+
+    def edit_format(self, index: int):
+        """Asks how the files of a kind are read, as what kind they are"""
+        kind = self.role_widgets[index][0].currentData()
+        if kind == ANNOTATION_KIND:
             self.edit_annotation_table(index)
+        elif kind == TIME_SERIES_KIND:
+            SeriesFormatDialog.edit(self.view_model, index, self)
 
     def edit_annotation_table(self, index: int):
         """Asks how the files are read; the tier box then shows the name of the tier,
