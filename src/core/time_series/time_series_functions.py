@@ -23,6 +23,13 @@ class SeriesFunction:
     settings: tuple[SeriesSetting, ...] = ()
     ranges: tuple[tuple[str, str], ...] = ()
     default_columns: tuple[str, ...] = ()
+    # The time between frames, and the audio each side of a stretch that its
+    # edge frames need, for the settings given (see SeriesMeasure)
+    frame_step: Callable[[Settings], float] = lambda s: s.get("step", F0_STEP_SEC)
+    margin: Callable[[Settings], float] = lambda s: 0.0
+    # Columns in dB relative to the loudest sample of the audio measured, so a
+    # stretch measured alone must be corrected to the whole recording's
+    level_columns: tuple[str, ...] = ()
 
     def complete(self, values: Settings) -> dict[str, float]:
         """Every setting: those in `values` the function has, as its type and within
@@ -56,5 +63,8 @@ TIME_SERIES_FUNCTIONS: dict[str, SeriesFunction] = {
         ),
         ranges=(("f0_min", "f0_max"),),
         default_columns=("f0",),
+        # Each frame is three periods of the lowest f0 long, centered on its time
+        margin=lambda s: 2 / s["f0_min"],
+        level_columns=("rms",),
     ),
 }

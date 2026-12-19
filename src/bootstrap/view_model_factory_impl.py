@@ -49,7 +49,6 @@ from core.settings.save_tier_layout import SaveTierLayout
 from core.settings.time_series_plan import LoadTimeSeriesPlan, SaveTimeSeriesPlan
 from core.spectrogram.compute_sgram import ComputeSpectrogram
 from core.spectrogram.compute_sgram_mmap import ComputeSpectrogramMmap
-from core.time_series.compute_time_series import ComputeTimeSeries
 from core.time_series.list_time_series_files import ListTimeSeriesFiles
 from core.time_series.mask_voiceless_frames import MaskVoicelessFrames
 from core.time_series.preview_time_series_file import PreviewTimeSeriesFile
@@ -169,7 +168,7 @@ class ViewModelFactoryImpl(ViewModelFactory):
     ) -> TimeSeriesViewModel:
         use_case_factory = self.get_use_case_factory(dir_path)
         return TimeSeriesViewModel(
-            use_case_factory.provide(ComputeTimeSeries),
+            use_case_factory.provide(TrackTimeSeries),
             use_case_factory.provide(WriteTimeSeriesCsv),
             use_case_factory.provide(ReadTimeSeriesFile),
             use_case_factory.provide(MaskVoicelessFrames),

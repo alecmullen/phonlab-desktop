@@ -40,7 +40,7 @@ class TrackTimeSeries(UseCase[TimeSeries]):
 
         PLAYBACK_GATE.wait_until_idle()
         first_segment, _ = chunks.segment(x, fs, order[0])
-        measure = measure.prepare(first_segment, fs)
+        measure = measure.prepare(x, fs, first_segment)
 
         for k in order:
             PLAYBACK_GATE.wait_until_idle()

@@ -39,10 +39,10 @@ class FormantMeasure(SeriesMeasure):
             return {}
         return {"order": max(self.options.order, 0)}
 
-    def prepare(self, x: np.ndarray, fs: int) -> "FormantMeasure":
+    def prepare(self, x: np.ndarray, fs: int, first: np.ndarray) -> "FormantMeasure":
         """An automatic LPC order is chosen from the first chunk, the part of the
         recording being looked at, and used for every chunk"""
-        return FormantMeasure(with_chosen_order(x, fs, self.options))
+        return FormantMeasure(with_chosen_order(first, fs, self.options))
 
     def measure(self, x: np.ndarray, fs: int) -> pd.DataFrame:
         return measure_formants(x, fs, self.options)[["sec", *FORMANT_COLUMNS]]

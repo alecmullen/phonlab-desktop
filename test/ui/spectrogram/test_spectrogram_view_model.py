@@ -886,7 +886,7 @@ def test_prep_audio_drops_the_formants_of_the_audio_it_replaces(
     qtbot: QtBot, fake_job_manager: type[FakeJobManager]
 ):
     view_model = make_spectrogram_view_model()
-    view_model.formant_track = TimeSeries(np.array([1.0]), {"F1": np.ones(1)})
+    view_model.formant_tracker.series = TimeSeries(np.array([1.0]), {"F1": np.ones(1)})
     received = []
     view_model.subscribe(received.append)
 
@@ -934,7 +934,7 @@ def test_a_new_sample_rate_for_the_spectrogram_keeps_the_formants(
 ):
     # Changing the top frequency prepares the same audio again at another rate
     view_model = make_formant_view_model()
-    view_model.formant_track = piece(0.5, 1.5, 2.5)
+    view_model.formant_tracker.series = piece(0.5, 1.5, 2.5)
     received = []
     view_model.subscribe(received.append)
 
@@ -1016,7 +1016,7 @@ def test_formant_dots_are_shown_for_a_window_up_to_the_spectrogram_length_limit(
     qtbot: QtBot,
 ):
     view_model = make_formant_view_model()  # prepped fs is 2000 Hz
-    view_model.formant_track = piece(1.0, 5.0, 10.0, 11.0)
+    view_model.formant_tracker.series = piece(1.0, 5.0, 10.0, 11.0)
     view_model.window_state = SpectrogramWindowState(0, MAX_SGRAM_LENGTH * 2000)
     received = []
     view_model.subscribe(received.append)
@@ -1036,7 +1036,7 @@ def test_formant_dots_are_kept_for_a_window_of_the_limit_despite_rounding(
     end = start + MAX_SGRAM_LENGTH * fs
     view_model.prepped_audio_state = AudioChannelState(np.zeros(end + fs), fs)
     view_model.window_state = SpectrogramWindowState(start, end)
-    view_model.formant_track = piece(start / fs + 1, start / fs + 2)
+    view_model.formant_tracker.series = piece(start / fs + 1, start / fs + 2)
     received = []
     view_model.subscribe(received.append)
 
@@ -1188,7 +1188,7 @@ def test_a_method_without_an_order_reports_nothing(
 def test_set_window_state_emits_the_dots_for_the_new_window(qtbot: QtBot):
     view_model = make_formant_view_model()
     view_model.load_spectrogram = lambda: None
-    view_model.formant_track = piece(0.5, 1.5, 2.5, 3.5)
+    view_model.formant_tracker.series = piece(0.5, 1.5, 2.5, 3.5)
     received = []
     view_model.subscribe(received.append)
 
@@ -1214,7 +1214,7 @@ def test_dots_are_hidden_when_the_window_is_too_long_to_show_a_spectrogram(
     qtbot: QtBot,
 ):
     view_model = make_formant_view_model()
-    view_model.formant_track = piece(1.0, 2.0)
+    view_model.formant_tracker.series = piece(1.0, 2.0)
     view_model.window_state = SpectrogramWindowState(0, 2000 * 11)  # 11 s
     received = []
     view_model.subscribe(received.append)
@@ -1273,7 +1273,7 @@ def test_clear_formants_discards_pending_chunks_and_stops_the_task(
 
 def test_clear_formants_forgets_the_measured_formants(qtbot: QtBot):
     view_model = make_formant_view_model()
-    view_model.formant_track = piece(1.5)
+    view_model.formant_tracker.series = piece(1.5)
 
     view_model.clear_formants()
 
