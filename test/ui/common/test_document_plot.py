@@ -103,3 +103,7 @@ def test_update_selection_region_hides_region_for_zero_or_negative_range(
     plot.update_selection_region(1.0, xrange)
 
     assert plot.selection_region.isVisible() is False
+
+
+def test_a_plot_adds_nothing_to_the_status_by_default(qtbot: QtBot):
+    assert DocumentPlotHost().status_text(QPointF(1.0, 2.0)) == ""
