@@ -87,3 +87,36 @@ def test_names_saved_in_any_order_or_unknown_still_load():
     names = ["annotation", "spectrogram", "time_machine"]
 
     assert plots_from_names(names) == (PlotType.SPECTROGRAM, PlotType.ANNOTATION)
+
+
+def test_time_series_panes_may_repeat_between_spectrogram_and_annotation():
+    state = PlotLayoutState(
+        (
+            PlotType.ANNOTATION,
+            PlotType.TIME_SERIES,
+            PlotType.WAVEFORM,
+            PlotType.TIME_SERIES,
+        )
+    )
+
+    assert state.plots == (
+        PlotType.WAVEFORM,
+        PlotType.TIME_SERIES,
+        PlotType.TIME_SERIES,
+        PlotType.ANNOTATION,
+    )
+    assert state.time_series_count() == 2
+
+
+def test_toggling_time_series_off_removes_every_pane():
+    state = PlotLayoutState(
+        (PlotType.WAVEFORM, PlotType.TIME_SERIES, PlotType.TIME_SERIES)
+    )
+
+    assert state.toggled(PlotType.TIME_SERIES).plots == (PlotType.WAVEFORM,)
+
+
+def test_names_keep_repeated_panes():
+    names = ["waveform", "time_series", "time_series"]
+
+    assert plot_names(plots_from_names(names)) == names
