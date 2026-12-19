@@ -235,7 +235,7 @@ class TimeSeriesPlot(DocumentPlot):
             state.source is not None and state.source.voiced_only
         )
 
-        if state.source is not None and state.is_loading:
+        if state.source is not None and state.is_loading and not state.traces:
             message = self.tr("Computing {}…").format(state.source.label)
         elif state.error:
             message = self.tr("Could not get data: {}").format(state.error)
@@ -246,7 +246,8 @@ class TimeSeriesPlot(DocumentPlot):
         self.center_label.setText(message)
         self.center_label.setVisible(bool(message))
 
-        self._draw_traces(() if state.is_loading else state.traces)
+        # Data measured a chunk at a time is drawn as it comes
+        self._draw_traces(state.traces)
 
     def _draw_traces(self, traces: tuple[TraceState, ...]):
         for item in [*self.trace_curves, *self.name_labels]:
@@ -269,9 +270,7 @@ class TimeSeriesPlot(DocumentPlot):
 
     def _layout_traces(self):
         """Draw each trace in its band, the one under the mouse widened"""
-        traces: tuple[TraceState, ...] = (
-            () if self.state.is_loading else self.state.traces
-        )
+        traces = self.state.traces
         axis = self.getAxis("left")
         n = len(traces)
         if n <= 1:

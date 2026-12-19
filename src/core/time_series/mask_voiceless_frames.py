@@ -13,7 +13,7 @@ from core.voicing.voiceless_frames import without_voiceless_frames
 class MaskVoicelessFrames(UseCase[TimeSeries]):
     """`series` with every column NaN in the frames that phon.VAD() does not find
     voiced in audio samples `x` at rate `fs`, as with the voiced frames only of
-    ComputeTimeSeries, for data read from a file"""
+    FunctionMeasure, for data read from a file"""
 
     def __call__(
         self,

@@ -28,8 +28,12 @@ def tone() -> np.ndarray:
 
 
 def run_job(view_model: TimeSeriesViewModel):
-    job = view_model.job_managers[COMPUTE_KEY].jobs[-1]
-    job.on_success(next(job.task))
+    """Measure every chunk, then end the job"""
+    manager = view_model.job_managers[COMPUTE_KEY]
+    job = manager.jobs[-1]
+    for chunk in job.task:
+        job.on_success(chunk)
+    manager.signals.finished.emit()
 
 
 @pytest.fixture(autouse=True)
@@ -68,13 +72,14 @@ def test_new_audio_is_measured_again_but_the_same_audio_is_not(qtbot):  # noqa: 
     x = tone()
     view_model.set_audio(x, FS)
     view_model.choose_source(GET_F0)
-    jobs = view_model.job_managers[COMPUTE_KEY].jobs
+    first = view_model.job_managers[COMPUTE_KEY]
 
     view_model.set_audio(x, FS)
-    assert len(jobs) == 1
+    assert view_model.job_managers[COMPUTE_KEY] is first
 
     view_model.set_audio(x.copy(), FS)
-    assert len(jobs) == 2
+    assert first.quit_called
+    assert len(view_model.job_managers[COMPUTE_KEY].jobs) == 1
 
 
 def test_results_for_a_source_no_longer_chosen_are_dropped(qtbot):  # noqa: ANN001
@@ -156,11 +161,10 @@ def test_voiced_frames_only_measures_again_and_keeps_the_columns(qtbot):  # noqa
 
 def test_voiced_frames_only_unchanged_does_nothing(qtbot):  # noqa: ANN001
     view_model = computed_view_model()
-    jobs = len(view_model.job_managers[COMPUTE_KEY].jobs)
 
     view_model.set_voiced_only(False)
 
-    assert len(view_model.job_managers[COMPUTE_KEY].jobs) == jobs
+    assert COMPUTE_KEY not in view_model.job_managers
     assert not view_model.state.is_loading
 
 
@@ -353,3 +357,30 @@ def test_a_function_unknown_says_so(qtbot):  # noqa: ANN001
     view_model.choose_source(TimeSeriesSourceState("nonesuch"))
 
     assert view_model.state.error == "No such phonlab function: nonesuch"
+
+
+def test_each_chunk_is_shown_as_it_comes_and_export_waits_for_all(qtbot, tmp_path):  # noqa: ANN001
+    view_model = make_time_series_view_model()
+    view_model.set_audio(np.tile(tone(), 40), FS)  # 40 s: two chunks
+    view_model.set_window_start(35.0)
+    view_model.choose_source(GET_F0)
+    manager = view_model.job_managers[COMPUTE_KEY]
+    job = manager.jobs[-1]
+    path = tmp_path / "f0.csv"
+
+    job.on_success(next(job.task))
+
+    assert view_model.state.is_loading
+    assert view_model.state.traces  # the window's chunk, drawn
+    assert view_model.series.sec[0] >= 29  # measured from the window first
+    view_model.export_csv(str(path))
+    assert not path.exists()
+
+    for chunk in job.task:
+        job.on_success(chunk)
+    manager.signals.finished.emit()
+    view_model.export_csv(str(path))
+
+    assert not view_model.state.is_loading
+    assert view_model.series.sec[0] < 1
+    assert path.exists()

@@ -253,7 +253,9 @@ class DocumentViewModel(ViewModel):
         primary_channel = self.primary_channel()
         if primary_channel is None:
             return
+        start = self.document_window_state.start / primary_channel.fs
         for view_model in self.time_series_view_models:
+            view_model.set_window_start(start)
             view_model.set_audio(primary_channel.x, primary_channel.fs)
 
     def _fit_time_series_view_models(self):
@@ -614,6 +616,12 @@ class DocumentViewModel(ViewModel):
             self.update_audio_waveform()
         if self.plot_layout_state.has_annotation():
             self.update_annotation_state()
+        # The panes measure from the window first
+        primary_channel = self.primary_channel()
+        if primary_channel is not None:
+            start = document_window_state.start / primary_channel.fs
+            for view_model in self.time_series_view_models:
+                view_model.set_window_start(start)
 
     def go_back(self):
         window_size = self.document_window_state.end - self.document_window_state.start
