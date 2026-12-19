@@ -24,6 +24,7 @@ from res.constants import (
 )
 from ui.base.state import State
 from ui.base.view_model import ViewModel
+from ui.common.series_tracker import SeriesTracker
 from ui.document.state.audio_channel_state import (
     AudioChannelState,
     to_audio_channel_state,
@@ -51,6 +52,9 @@ from ui.spectrogram.state.spectrogram_state import (
 )
 from ui.spectrogram.state.spectrogram_window_state import SpectrogramWindowState
 
+# The job that tracks formants
+FORMANTS_KEY = "formants"
+
 
 class SpectrogramViewModel(ViewModel):
     def __init__(
@@ -67,14 +71,14 @@ class SpectrogramViewModel(ViewModel):
         self.sgram_state = SpectrogramState()
         self.window_state = SpectrogramWindowState()
         self.formant_settings = FormantSettingsState()
-        self.formant_track = TimeSeries()
+        # Formants tracked in the background, a chunk at a time
+        self.formant_tracker = SeriesTracker(self, FORMANTS_KEY)
         # Whether formants are being shown, and the settings to track them with
         # once the audio is prepped
         self.formants_shown = False
         self.pending_formants: FormantSettingsState | None = None
 
         self._buffer_generation = 0
-        self._formant_generation = 0
         # Fixed seed: the displayed range is reproducible across app runs and tests
         self._percentile_rng = np.random.default_rng(0)
 
@@ -127,7 +131,7 @@ class SpectrogramViewModel(ViewModel):
             # Formants may still be tracking in the background
             self.state_changed.emit(
                 self._formant_progress()
-                if "formants" in self.job_managers
+                if self.formant_tracker.is_running
                 else LoadProgressState(False)
             )
             self.state_changed.emit(AudioPrepped())
@@ -334,43 +338,33 @@ class SpectrogramViewModel(ViewModel):
             raw.x, raw.fs, FormantMeasure(to_formant_options(settings)), window_start
         )
 
-        generation = self._formant_generation
         # The busy bar stays on until every chunk is done: tracking a long file
         # with a slow method takes a while, and it can slow down other work
         self.state_changed.emit(self._formant_progress())
-        is_first_chunk = True
 
-        @pyqtSlot(object)
-        def on_success(chunk: TimeSeries):
-            nonlocal is_first_chunk
-            if generation != self._formant_generation:
-                return
-            self.formant_track = self.formant_track.merged_with(chunk)
-            if is_first_chunk:
-                is_first_chunk = False
-                order = int(chunk.attrs.get("order", 0))
-                if order > 0 and settings.order < FORMANT_MIN_ORDER:
-                    self.state_changed.emit(
-                        StatusMessageState(
-                            self.tr("Automatic LPC order chosen: {}").format(order)
-                        )
+        def on_chunk(chunk: TimeSeries, is_first: bool):
+            order = int(chunk.attrs.get("order", 0))
+            if is_first and order > 0 and settings.order < FORMANT_MIN_ORDER:
+                self.state_changed.emit(
+                    StatusMessageState(
+                        self.tr("Automatic LPC order chosen: {}").format(order)
                     )
+                )
             self.emit_formants()
 
-        @pyqtSlot(object)
         def on_error(err: Exception):
-            if generation == self._formant_generation:
-                self.state_changed.emit(LoadProgressState(False))
+            self.state_changed.emit(LoadProgressState(False))
             self.on_error(err)
 
-        @pyqtSlot()
         def on_finished():
-            if generation == self._formant_generation:
-                self.state_changed.emit(LoadProgressState(False))
+            self.state_changed.emit(LoadProgressState(False))
 
-        self.launch_task(
-            "formants", task, on_success, on_error, on_finished=on_finished
-        )
+        self.formant_tracker.start(task, on_chunk, on_finished, on_error)
+
+    @property
+    def formant_track(self) -> TimeSeries:
+        """The formants tracked so far"""
+        return self.formant_tracker.series
 
     def shown_formant_settings(self) -> FormantSettingsState | None:
         """The settings of the formants shown, or None if none are"""
@@ -383,11 +377,9 @@ class SpectrogramViewModel(ViewModel):
         """Drop all formant dots and stop tracking in the background"""
         self.formants_shown = False
         self.pending_formants = None
-        self._formant_generation += 1
-        if "formants" in self.job_managers:
+        if self.formant_tracker.is_running:
             self.state_changed.emit(LoadProgressState(False))
-        self.close_thread("formants")
-        self.formant_track = TimeSeries()
+        self.formant_tracker.stop()
         self.state_changed.emit(FormantTrackState())
 
     def emit_formants(self):

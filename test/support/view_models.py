@@ -69,7 +69,6 @@ from core.settings.save_tier_layout import SaveTierLayout
 from core.settings.time_series_plan import LoadTimeSeriesPlan, SaveTimeSeriesPlan
 from core.spectrogram.compute_sgram import ComputeSpectrogram
 from core.spectrogram.compute_sgram_mmap import ComputeSpectrogramMmap
-from core.time_series.compute_time_series import ComputeTimeSeries
 from core.time_series.list_time_series_files import ListTimeSeriesFiles
 from core.time_series.mask_voiceless_frames import MaskVoicelessFrames
 from core.time_series.preview_time_series_file import PreviewTimeSeriesFile
@@ -322,12 +321,12 @@ def make_word_import_view_model(
 
 
 def make_time_series_view_model(
-    compute_time_series: ComputeTimeSeries | None = None,
+    track_time_series: TrackTimeSeries | None = None,
     write_time_series_csv: WriteTimeSeriesCsv | None = None,
     repository: SeedableAnnotationRepository | None = None,
 ) -> TimeSeriesViewModel:
     return TimeSeriesViewModel(
-        compute_time_series or ComputeTimeSeries(),
+        track_time_series or TrackTimeSeries(),
         write_time_series_csv or WriteTimeSeriesCsv(),
         ReadTimeSeriesFile(),
         MaskVoicelessFrames(),

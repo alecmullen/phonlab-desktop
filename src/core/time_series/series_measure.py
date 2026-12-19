@@ -26,10 +26,11 @@ class SeriesMeasure(ABC):
         """Facts about the whole measurement to keep with it (TimeSeries.attrs)"""
         return {}
 
-    def prepare(self, x: np.ndarray, fs: int) -> "SeriesMeasure":
-        """This measure as set up for a recording, from `x`, the first chunk
-        measured (the part being looked at): an LPC order chosen once, say, so
-        every chunk is measured the same way"""
+    def prepare(self, x: np.ndarray, fs: int, first: np.ndarray) -> "SeriesMeasure":
+        """This measure as set up for recording `x`, whose first chunk measured
+        (the part being looked at) is `first`: an LPC order chosen once from it,
+        say, or the loudest sample of the whole recording, so every chunk is
+        measured the same way"""
         return self
 
     @abstractmethod
