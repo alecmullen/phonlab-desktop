@@ -29,7 +29,7 @@ class MaskVoicelessFrames(UseCase[TimeSeries]):
             fs,
             options.voicing_threshold,
             series.names,
-            (options.f0_min, options.f0_max),
+            options.f0_range,
         )
         yield replace(
             series,

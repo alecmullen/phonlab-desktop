@@ -25,7 +25,7 @@ def test_get_f0_finds_the_pitch_of_a_tone():
 
 
 def test_get_f0_uses_the_step_given():
-    options = TimeSeriesOptions(step=0.01)
+    options = TimeSeriesOptions({"step": 0.01})
 
     series = ComputeTimeSeries().run_sync("get_f0", tone(), FS, options)
 
@@ -43,7 +43,7 @@ def test_voiced_only_masks_with_the_same_pitch_range(
 
     monkeypatch.setattr(compute_module, "without_voiceless_frames", fake_mask)
     options = TimeSeriesOptions(
-        f0_min=75, f0_max=300, voiced_only=True, voicing_threshold=0.7
+        {"f0_min": 75, "f0_max": 300}, voiced_only=True, voicing_threshold=0.7
     )
 
     ComputeTimeSeries().run_sync("get_f0", tone(), FS, options)
