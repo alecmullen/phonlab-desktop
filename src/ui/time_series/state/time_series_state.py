@@ -4,14 +4,10 @@ from typing import Any
 
 import numpy as np
 
+from core.time_series.entity.series_setting import SeriesSetting
 from core.time_series.entity.time_series import TimeSeries
 from core.time_series.entity.time_series_options import TimeSeriesOptions
-from res.constants import (
-    F0_MAX_HZ,
-    F0_MIN_HZ,
-    F0_STEP_SEC,
-    FORMANT_VOICING_THRESHOLD,
-)
+from res.constants import FORMANT_VOICING_THRESHOLD
 from ui.base.state import State
 
 
@@ -19,15 +15,14 @@ from ui.base.state import State
 class TimeSeriesSourceState(State):
     """Where a time-series pane takes its data from: the phonlab function `name`
     run on the recording, or with a `path`, a file of data, `name` then being its
-    kind of file in the project (empty for any other file). `f0_min`, `f0_max` (Hz)
-    and `step` (s) are the settings of phon.get_f0; VAD looks for voicing in the
-    same range. With `voiced_only`, frames phon.VAD() finds voiceless are blank."""
+    kind of file in the project (empty for any other file). `settings` are the
+    function's, by name; those not given are its defaults. VAD looks for voicing in
+    the function's f0 range, if it has one. With `voiced_only`, frames phon.VAD()
+    finds voiceless are blank."""
 
     name: str
     path: str = ""
-    f0_min: int = F0_MIN_HZ
-    f0_max: int = F0_MAX_HZ
-    step: float = F0_STEP_SEC
+    settings: dict[str, float] = field(default_factory=dict)
     voiced_only: bool = False
     voicing_threshold: float = FORMANT_VOICING_THRESHOLD
 
@@ -41,6 +36,34 @@ class TimeSeriesSourceState(State):
 
 
 @dataclass(frozen=True)
+class SeriesSettingState(State):
+    """One setting of a function, as the settings dialog shows it (see core's
+    SeriesSetting)"""
+
+    name: str
+    label: str
+    default: float
+    minimum: float = 0.0
+    maximum: float = 0.0
+    unit: str = ""
+    scale: float = 1.0
+    decimals: int = 0
+
+
+def to_series_setting_state(setting: SeriesSetting) -> SeriesSettingState:
+    return SeriesSettingState(
+        setting.name,
+        setting.label,
+        setting.default,
+        setting.minimum,
+        setting.maximum,
+        setting.unit,
+        setting.scale,
+        setting.decimals,
+    )
+
+
+@dataclass(frozen=True)
 class TimeSeriesFileState(State):
     """A file of time-series data that goes with the recording, of the kind of file
     `kind` in the project"""
@@ -51,11 +74,7 @@ class TimeSeriesFileState(State):
 
 def to_time_series_options(source: TimeSeriesSourceState) -> TimeSeriesOptions:
     return TimeSeriesOptions(
-        source.f0_min,
-        source.f0_max,
-        source.step,
-        source.voiced_only,
-        source.voicing_threshold,
+        dict(source.settings), source.voiced_only, source.voicing_threshold
     )
 
 
@@ -102,10 +121,6 @@ class TimeSeriesPlanEntry(State):
     columns: tuple[str, ...] = ()
 
 
-# The settings of a source that a saved plan keeps
-PLAN_SETTINGS = ("f0_min", "f0_max", "step", "voiced_only", "voicing_threshold")
-
-
 def to_plan_dict(entry: TimeSeriesPlanEntry | None) -> dict[str, Any]:
     """A pane's kind of source as a project's file keeps it; {} for none"""
     if entry is None:
@@ -114,7 +129,9 @@ def to_plan_dict(entry: TimeSeriesPlanEntry | None) -> dict[str, Any]:
     return {
         "kind": "file" if entry.from_file else "function",
         "name": source.name,
-        **{key: getattr(source, key) for key in PLAN_SETTINGS},
+        "settings": dict(source.settings),
+        "voiced_only": source.voiced_only,
+        "voicing_threshold": source.voicing_threshold,
         "columns": list(entry.columns),
     }
 
@@ -125,12 +142,32 @@ def from_plan_dict(data: dict[str, Any]) -> TimeSeriesPlanEntry | None:
     kind, name = data.get("kind"), data.get("name")
     if kind not in ("function", "file") or not isinstance(name, str):
         return None
-    try:
-        settings = {key: data[key] for key in PLAN_SETTINGS if key in data}
-        source = TimeSeriesSourceState(name, **settings)
-        columns = tuple(str(column) for column in data.get("columns", ()))
-    except TypeError:
+    settings = data.get("settings")
+    if not isinstance(settings, dict):
+        # as saved before settings were kept by name
+        settings = {
+            key: data[key] for key in ("f0_min", "f0_max", "step") if key in data
+        }
+    voiced_only = data.get("voiced_only", False)
+    threshold = data.get("voicing_threshold", FORMANT_VOICING_THRESHOLD)
+    columns = data.get("columns", [])
+    if not (
+        isinstance(voiced_only, bool)
+        and isinstance(threshold, int | float)
+        and isinstance(columns, list)
+    ):
         return None
+    source = TimeSeriesSourceState(
+        name,
+        settings={
+            str(key): value
+            for key, value in settings.items()
+            if isinstance(value, int | float)
+        },
+        voiced_only=voiced_only,
+        voicing_threshold=threshold,
+    )
+    columns = tuple(str(column) for column in columns)
     return TimeSeriesPlanEntry(source, kind == "file", columns)
 
 

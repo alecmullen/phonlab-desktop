@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 from support.job_manager import FakeJobManager
@@ -15,7 +17,9 @@ from ui.time_series.state.time_series_state import (
 from ui.time_series.time_series_view_model import COMPUTE_KEY, TimeSeriesViewModel
 
 FS = 16000
-GET_F0 = TimeSeriesSourceState("get_f0")
+# get_f0 with every setting, as a pane keeps it
+F0_SETTINGS = {"f0_min": 63, "f0_max": 400, "step": 0.005}
+GET_F0 = TimeSeriesSourceState("get_f0", settings=F0_SETTINGS)
 
 
 def tone() -> np.ndarray:
@@ -78,7 +82,7 @@ def test_results_for_a_source_no_longer_chosen_are_dropped(qtbot):  # noqa: ANN0
     view_model.set_audio(tone(), FS)
     view_model.choose_source(GET_F0)
     first = view_model.job_managers[COMPUTE_KEY].jobs[-1]
-    other = TimeSeriesSourceState("get_f0", f0_min=100)
+    other = TimeSeriesSourceState("get_f0", settings=F0_SETTINGS | {"f0_min": 100})
 
     view_model.choose_source(other)
     first.on_success(next(first.task))
@@ -128,7 +132,9 @@ def test_measuring_again_keeps_the_columns_chosen(qtbot):  # noqa: ANN001
     view_model = computed_view_model()
     view_model.set_columns(["rms"])
 
-    view_model.choose_source(TimeSeriesSourceState("get_f0", step=0.01))
+    view_model.choose_source(
+        TimeSeriesSourceState("get_f0", settings=F0_SETTINGS | {"step": 0.01})
+    )
     run_job(view_model)
 
     assert [trace.name for trace in view_model.state.traces] == ["rms"]
@@ -141,7 +147,7 @@ def test_voiced_frames_only_measures_again_and_keeps_the_columns(qtbot):  # noqa
 
     view_model.set_voiced_only(True)
     assert view_model.state.is_loading
-    assert view_model.state.source == TimeSeriesSourceState("get_f0", voiced_only=True)
+    assert view_model.state.source == replace(GET_F0, voiced_only=True)
     run_job(view_model)
 
     assert [trace.name for trace in view_model.state.traces] == ["f0", "HNR"]
@@ -285,7 +291,7 @@ def test_a_function_entry_gives_the_same_settings_and_columns(qtbot):  # noqa: A
     view_model = make_time_series_view_model()
     view_model.set_audio(tone(), FS)
     told = chosen_by_user(view_model)
-    source = TimeSeriesSourceState("get_f0", step=0.01)
+    source = TimeSeriesSourceState("get_f0", settings=F0_SETTINGS | {"step": 0.01})
 
     view_model.apply_plan_entry(TimeSeriesPlanEntry(source, False, ("rms", "HNR")))
     run_job(view_model)
@@ -325,3 +331,25 @@ def test_a_file_from_outside_the_project_is_no_entry(qtbot, tmp_path):  # noqa: 
     view_model.choose_source(TimeSeriesSourceState("", write_track(tmp_path)))
 
     assert view_model.plan_entry() is None
+
+
+def test_a_functions_settings_are_completed_and_put_right(qtbot):  # noqa: ANN001
+    view_model = make_time_series_view_model()
+
+    view_model.choose_source(
+        TimeSeriesSourceState("get_f0", settings={"f0_min": 300, "f0_max": 80})
+    )
+
+    assert view_model.state.source is not None
+    assert view_model.state.source.settings == F0_SETTINGS | {
+        "f0_min": 80,
+        "f0_max": 300,
+    }
+
+
+def test_a_function_unknown_says_so(qtbot):  # noqa: ANN001
+    view_model = make_time_series_view_model()
+
+    view_model.choose_source(TimeSeriesSourceState("nonesuch"))
+
+    assert view_model.state.error == "No such phonlab function: nonesuch"
