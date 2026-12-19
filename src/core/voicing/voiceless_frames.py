@@ -9,7 +9,7 @@ def without_voiceless_frames(
     fs: int,
     threshold: float,
     columns: list[str],
-    f0_range: tuple[int, int] | None = None,
+    f0_range: tuple[float, float] | None = None,
 ) -> pd.DataFrame:
     """`df` with `columns` set to NaN in the frames that phon.VAD() does not find
     voiced in audio `x` (a probability of voicing at or below `threshold`). `df` is

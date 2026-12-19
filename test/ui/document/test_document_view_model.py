@@ -470,7 +470,11 @@ def test_time_series_panes_get_the_export_folders_and_tell_of_exports(
     assert emitted == [TimeSeriesExported("get_f0", "/elsewhere")]
 
 
-F0_ENTRY = TimeSeriesPlanEntry(TimeSeriesSourceState("get_f0", step=0.01))
+F0_ENTRY = TimeSeriesPlanEntry(
+    TimeSeriesSourceState(
+        "get_f0", settings={"f0_min": 63, "f0_max": 400, "step": 0.01}
+    )
+)
 
 
 def test_panes_start_with_the_plans_source_and_new_panes_too(
@@ -489,7 +493,9 @@ def test_panes_start_with_the_plans_source_and_new_panes_too(
 def test_the_plan_leaves_a_pane_that_has_a_source(view_model: DocumentViewModel):
     view_model.toggle_plot(PlotType.TIME_SERIES)
     [pane] = view_model.time_series_view_models
-    own = TimeSeriesSourceState("get_f0", f0_min=100)
+    own = TimeSeriesSourceState(
+        "get_f0", settings={"f0_min": 100, "f0_max": 400, "step": 0.005}
+    )
     pane.choose_source(own)
 
     view_model.set_time_series_plan((F0_ENTRY,))

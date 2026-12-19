@@ -11,19 +11,18 @@ from core.time_series.entity.time_series_file import TimeSeriesFile
 from core.time_series.list_time_series_files import ListTimeSeriesFiles
 from core.time_series.mask_voiceless_frames import MaskVoicelessFrames
 from core.time_series.read_time_series_file import ReadTimeSeriesFile
-from core.time_series.time_series_functions import (
-    DEFAULT_COLUMNS,
-    TIME_SERIES_FUNCTIONS,
-)
+from core.time_series.time_series_functions import TIME_SERIES_FUNCTIONS
 from core.time_series.write_time_series_csv import WriteTimeSeriesCsv
 from ui.base.view_model import ViewModel
 from ui.time_series.state.time_series_state import (
+    SeriesSettingState,
     TimeSeriesExported,
     TimeSeriesFileState,
     TimeSeriesPlanEntry,
     TimeSeriesSourceChosen,
     TimeSeriesSourceState,
     TimeSeriesState,
+    to_series_setting_state,
     to_time_series_options,
     to_time_series_state,
 )
@@ -73,6 +72,14 @@ class TimeSeriesViewModel(ViewModel):
     @staticmethod
     def function_names() -> list[str]:
         return list(TIME_SERIES_FUNCTIONS)
+
+    @staticmethod
+    def function_settings(name: str) -> tuple[SeriesSettingState, ...]:
+        """What phonlab function `name` can be asked, for its settings dialog"""
+        return tuple(
+            to_series_setting_state(setting)
+            for setting in TIME_SERIES_FUNCTIONS[name].settings
+        )
 
     def _emit(self, state: TimeSeriesState):
         self.state = state
@@ -133,6 +140,14 @@ class TimeSeriesViewModel(ViewModel):
         return [TimeSeriesFileState(f.kind, f.path) for f in self.files.values()]
 
     def _compute(self, source: TimeSeriesSourceState):
+        if not source.is_file:
+            function = TIME_SERIES_FUNCTIONS.get(source.name)
+            if function is None:
+                message = self.tr("No such phonlab function: {}").format(source.name)
+                self._emit(TimeSeriesState(source=source, error=message))
+                return
+            # every setting, in order and within its limits
+            source = replace(source, settings=function.complete(source.settings))
         self._emit(TimeSeriesState(source=source, is_loading=True))
         if source.is_file:
             self._read(source)
@@ -190,7 +205,12 @@ class TimeSeriesViewModel(ViewModel):
         elif not (self.shown and set(self.shown) <= set(series.names)):
             # A new kind of data: show its default columns. The same kind measured
             # again (new settings or audio) keeps the columns chosen.
-            defaults = DEFAULT_COLUMNS.get(source.name, series.names[:1])
+            function = TIME_SERIES_FUNCTIONS.get(source.name)
+            defaults = (
+                function.default_columns
+                if function and function.default_columns
+                else series.names[:1]
+            )
             self.shown = [name for name in defaults if name in series.columns]
         self._emit(to_time_series_state(source, series, self.shown))
         if self.user_chose:

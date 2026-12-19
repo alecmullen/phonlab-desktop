@@ -16,7 +16,7 @@ from ui.base.state import State
 from ui.common.context_menu_hint import ContextMenuHintAction
 from ui.common.document_plot import DocumentPlot
 from ui.time_series.component.choose_columns_dialog import ChooseColumnsDialog
-from ui.time_series.component.f0_settings_dialog import F0SettingsDialog
+from ui.time_series.component.series_settings_dialog import SeriesSettingsDialog
 from ui.time_series.state.time_series_state import (
     TimeSeriesSourceState,
     TimeSeriesState,
@@ -175,7 +175,9 @@ class TimeSeriesPlot(DocumentPlot):
             if current is not None and not current.is_file and current.name == name
             else TimeSeriesSourceState(name)
         )
-        source = F0SettingsDialog.get_settings(start)
+        source = SeriesSettingsDialog.get_settings(
+            start, self.view_model.function_settings(name)
+        )
         if source is not None:
             self.view_model.choose_source(source)
 
