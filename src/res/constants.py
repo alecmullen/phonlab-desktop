@@ -161,23 +161,3 @@ PROJECT_REPORT_EXAMPLES = 8
 # -- Database Inspection --
 DATABASE_VIEW_ROW_LIMIT = 5000
 WORD_EXAMPLE_UNMATCHED = 8  # unmatched words shown in the word table dialog
-
-# -- Toolbar --
-# Dark text in light and dark mode alike, and a clear look for a view that is on
-TOOLBAR_STYLE = """
-QToolBar QToolButton {
-    color: #1a1a1a;
-    background: #f2f2f2;
-    border: 1px solid #b8b8b8;
-    border-radius: 4px;
-    padding: 2px 6px;
-    margin: 1px;
-}
-QToolBar QToolButton:hover { background: #e2e2e2; }
-QToolBar QToolButton:checked {
-    color: #000000;
-    background: #bcd6f7;
-    border-color: #2f6fc4;
-}
-QToolBar QToolButton:disabled { color: #8c8c8c; }
-"""

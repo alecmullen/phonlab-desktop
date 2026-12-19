@@ -23,7 +23,9 @@ from core.project.scan_project_files import (
     matching_annotation_files,
 )
 from core.settings.app_settings import settings
-from res.constants import PROJECT_MARKER_FILES, TOOLBAR_STYLE
+from res.constants import PROJECT_MARKER_FILES
+from res.style import TOOLBAR_STYLE
+from res.theme import ThemeObserver
 from ui.annotation.component.tier_display_dialog import TierDisplayDialog
 from ui.annotation.component.tier_font_dialog import TierFontDialog
 from ui.annotation.component.tier_search_dialog import TierSearchDialog
@@ -418,7 +420,8 @@ class MainWindow(QMainWindow):
         toolbar.setIconSize(QSize(18, 18))
         toolbar_font = QFont("Arial", 13)
         toolbar.setFont(toolbar_font)
-        toolbar.setStyleSheet(TOOLBAR_STYLE)
+        self.theme_observer = ThemeObserver(TOOLBAR_STYLE)
+        self.theme_observer.connect(toolbar.setStyleSheet)
 
         toolbar.addAction(self.open_action)
         toolbar.addSeparator()
