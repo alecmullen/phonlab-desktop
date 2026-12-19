@@ -1,6 +1,8 @@
+from string import Template
+
 # -- Main Window --
 # Uses palette roles so that it follows the light or dark theme of the system
-MAIN_TAB_STYLESHEET = """
+MAIN_TAB_STYLESHEET = Template("""
 QTabWidget::pane {
     border: none;
     border-top: 1px solid palette(mid);
@@ -41,4 +43,25 @@ QToolButton#tabCloseButton {
 QToolButton#tabCloseButton:hover {
     background: palette(mid);
 }
-"""
+""")
+
+
+# -- Toolbar --
+# Dark text in light and dark mode alike, and a clear look for a view that is on
+TOOLBAR_STYLE = Template("""
+QToolBar QToolButton {
+    background: palette(button);
+    border: 1px solid palette(dark);
+    border-radius: 4px;
+    padding: 2px 6px;
+    margin: 1px;
+}
+QToolBar QToolButton:hover { 
+    background: palette(midlight); 
+}
+QToolBar QToolButton:checked {
+    background: $highlight;
+    border-color: $highlight_secondary;
+}
+QToolBar QToolButton:disabled { color: #8c8c8c; }
+""")

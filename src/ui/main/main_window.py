@@ -24,6 +24,8 @@ from core.project.scan_project_files import (
 )
 from core.settings.app_settings import settings
 from res.constants import PROJECT_MARKER_FILES
+from res.style import TOOLBAR_STYLE
+from res.theme import ThemeObserver
 from ui.annotation.component.tier_display_dialog import TierDisplayDialog
 from ui.annotation.component.tier_font_dialog import TierFontDialog
 from ui.annotation.component.tier_search_dialog import TierSearchDialog
@@ -46,7 +48,7 @@ from ui.document.component.overwrite_annotation_dialog import ask_overwrite_anno
 from ui.document.document_view import DocumentView
 from ui.document.document_view_model import DocumentViewModel
 from ui.document.state.audio_channel_state import AudioState
-from ui.document.state.plot_layout_state import PlotType
+from ui.document.state.plot_layout_state import PlotLayoutState, PlotType
 from ui.main.component.add_to_project_dialog import (
     NEW_ANNOTATIONS,
     REPLACEMENT_ANNOTATIONS,
@@ -134,6 +136,7 @@ class MainWindow(QMainWindow):
 
         # ------- toolbar -------------
         self.create_toolbar()
+        self.sync_view_actions()
 
     def create_menus(self):
         """Create application menus"""
@@ -279,6 +282,16 @@ class MainWindow(QMainWindow):
                 lambda: self.toggle_plot(PlotType.ANNOTATION)
             )
 
+        # Each view toggle and the kind of plot it shows or hides
+        self.view_toggles = [
+            (self.waveview_action, PlotType.WAVEFORM),
+            (self.sgramview_action, PlotType.SPECTROGRAM),
+        ]
+        if settings.enable_annotation:
+            self.view_toggles.append((self.annotationview_action, PlotType.ANNOTATION))
+        for action, _ in self.view_toggles:
+            action.setCheckable(True)
+
         self.viewall_action = QAction(
             QIcon.fromTheme("view-fullscreen"), self.tr("View &All"), self
         )
@@ -407,6 +420,8 @@ class MainWindow(QMainWindow):
         toolbar.setIconSize(QSize(18, 18))
         toolbar_font = QFont("Arial", 13)
         toolbar.setFont(toolbar_font)
+        self.theme_observer = ThemeObserver(TOOLBAR_STYLE)
+        self.theme_observer.connect(toolbar.setStyleSheet)
 
         toolbar.addAction(self.open_action)
         toolbar.addSeparator()
@@ -446,7 +461,9 @@ class MainWindow(QMainWindow):
 
     @pyqtSlot(object)
     def on_doc_state_change(self, state: State):
-        if isinstance(state, AudioPrepped):
+        if isinstance(state, PlotLayoutState):
+            self.sync_view_actions()
+        elif isinstance(state, AudioPrepped):
             self.sgramview_action.setEnabled(True)
         elif isinstance(state, TierSearchAction):
             self.open_tier_search(state)
@@ -567,6 +584,7 @@ class MainWindow(QMainWindow):
         self.close_project()
         self.close_all_tabs()
         self.view_model.set_dir_path(dir_path)
+        self.sync_view_actions()
         if not has_config:
             self.view_model.init_toml()
 
@@ -1176,6 +1194,7 @@ class MainWindow(QMainWindow):
         channels of one document"""
 
         self.view_model.set_dir_path(dir_path)
+        self.sync_view_actions()
         self.save_layout_action.setEnabled(dir_path is not None)
         self.update_project_actions()
 
@@ -1283,6 +1302,7 @@ class MainWindow(QMainWindow):
 
     def on_tab_changed(self, index: int):
         self.update_project_actions()
+        self.sync_view_actions()
         doc = self.get_current_document()
         self.recording_list.select(doc.view_model.file_stem if doc else None)
 
@@ -1454,6 +1474,19 @@ class MainWindow(QMainWindow):
         if doc:
             doc.toggle_plot(plot_type)
             self.view_model.set_display_plan(doc.view_model.plot_layout_state.plots)
+        self.sync_view_actions()
+
+    def sync_view_actions(self):
+        """Check the toggle of each kind of plot the current document shows (with no
+        document, the display plan)"""
+        doc = self.get_current_document()
+        plots = (
+            doc.view_model.plot_layout_state.plots
+            if doc is not None
+            else self.view_model.display_plan
+        )
+        for action, plot_type in self.view_toggles:
+            action.setChecked(plot_type in plots)
 
     def show_all(self):
         doc = self.get_current_document()
