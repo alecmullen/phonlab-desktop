@@ -1,5 +1,4 @@
-from PyQt6.QtCore import Qt, QTimer, pyqtSlot
-from PyQt6.QtGui import QGuiApplication
+from PyQt6.QtCore import Qt, pyqtSlot
 from PyQt6.QtWidgets import (
     QHBoxLayout,
     QStyle,
@@ -10,6 +9,7 @@ from PyQt6.QtWidgets import (
 )
 
 from res.style import MAIN_TAB_STYLESHEET
+from res.theme import ThemeObserver
 
 CLOSE_BUTTON_SIZE = 18
 # Between the close button and the edge of the tab, and between it and the text
@@ -29,20 +29,9 @@ class MainTabWidget(QTabWidget):
         if bar is not None:
             bar.setUsesScrollButtons(True)
             bar.setElideMode(Qt.TextElideMode.ElideNone)
-        self.apply_theme()
 
-        hints = QGuiApplication.styleHints()
-        if hints is not None:
-            hints.colorSchemeChanged.connect(self.apply_theme)
-
-    @pyqtSlot()
-    def apply_theme(self):
-        self.setStyleSheet(None)
-        # Palette may not be updated yet
-        QTimer.singleShot(0, self._apply_stylesheet)
-
-    def _apply_stylesheet(self):
-        self.setStyleSheet(MAIN_TAB_STYLESHEET)
+        self.theme_observer = ThemeObserver()
+        self.theme_observer.connect(self.setStyleSheet, MAIN_TAB_STYLESHEET)
 
     def tabInserted(self, index: int):
         super().tabInserted(index)
