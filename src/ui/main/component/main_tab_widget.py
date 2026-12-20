@@ -30,8 +30,8 @@ class MainTabWidget(QTabWidget):
             bar.setUsesScrollButtons(True)
             bar.setElideMode(Qt.TextElideMode.ElideNone)
 
-        self.theme_observer = ThemeObserver(MAIN_TAB_STYLESHEET)
-        self.theme_observer.connect(self.setStyleSheet)
+        self.theme_observer = ThemeObserver()
+        self.theme_observer.connect(self.setStyleSheet, MAIN_TAB_STYLESHEET)
 
     def tabInserted(self, index: int):
         super().tabInserted(index)

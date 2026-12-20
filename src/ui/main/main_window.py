@@ -89,6 +89,8 @@ class MainWindow(QMainWindow):
     ):
         super().__init__(parent)
 
+        self.theme_observer = ThemeObserver()
+
         self.setWindowTitle("Phonlab")
         self.resize(1200, 800)
 
@@ -420,8 +422,7 @@ class MainWindow(QMainWindow):
         toolbar.setIconSize(QSize(18, 18))
         toolbar_font = QFont("Arial", 13)
         toolbar.setFont(toolbar_font)
-        self.theme_observer = ThemeObserver(TOOLBAR_STYLE)
-        self.theme_observer.connect(toolbar.setStyleSheet)
+        self.theme_observer.connect(toolbar.setStyleSheet, TOOLBAR_STYLE)
 
         toolbar.addAction(self.open_action)
         toolbar.addSeparator()

@@ -17,28 +17,42 @@ THEMES = {
 
 
 class ThemeObserver(QObject):
-    def __init__(self, style_sheet: Template):
+    def __init__(self):
         super().__init__()
-        self.style_sheet = style_sheet
-        self.style_hints = QGuiApplication.styleHints()
+        self.style_sheets: list[Template] = []
+        self.style_sheet_setters: list[Callable[[str | None], None]] = []
 
-    def connect(self, set_style_sheet: Callable[[str | None], None]):
-        self.set_style_sheet = set_style_sheet
+        self.style_hints = QGuiApplication.styleHints()
         if self.style_hints is not None:
             self.style_hints.colorSchemeChanged.connect(self.apply_theme)
-        self.apply_theme()
+
+    def connect(
+        self, set_style_sheet: Callable[[str | None], None], style_sheet: Template
+    ):
+        self.style_sheets.append(style_sheet)
+        self.style_sheet_setters.append(set_style_sheet)
+
+        colors = self._get_colors()
+        set_style_sheet(style_sheet.substitute(colors))
 
     @pyqtSlot()
     def apply_theme(self):
-        self.set_style_sheet(None)
+        for setter in self.style_sheet_setters:
+            setter(None)
         # Palette may not be updated yet
         QTimer.singleShot(0, self._apply_stylesheet)
 
-    def _apply_stylesheet(self):
+    def _get_colors(self) -> dict[str, str]:
         if self.style_hints is not None:
             theme = self.style_hints.colorScheme()
             if theme == Qt.ColorScheme.Unknown:
                 theme = Qt.ColorScheme.Light
-            colors = THEMES[theme]
-            style_sheet = self.style_sheet.substitute(colors)
-        self.set_style_sheet(style_sheet)
+            return THEMES[theme]
+        return {}
+
+    def _apply_stylesheet(self):
+        colors = self._get_colors()
+
+        for sheet, setter in zip(self.style_sheets, self.style_sheet_setters):
+            style_sheet = sheet.substitute(colors)
+            setter(style_sheet)
