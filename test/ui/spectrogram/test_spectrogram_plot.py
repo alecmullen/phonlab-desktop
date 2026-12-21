@@ -3,6 +3,7 @@ from dataclasses import replace
 import numpy as np
 import phonlab as phon
 import pytest
+from PyQt6.QtCore import QPointF
 from pytestqt.qtbot import QtBot
 from support.view_models import make_spectrogram_view_model
 
@@ -510,3 +511,21 @@ def test_to_hz_converts_the_mels_of_a_mel_spectrogram(qtbot: QtBot):
     plot.is_mel = True
 
     assert plot.to_hz(phon.Hz_to_mel(1000.0)) == pytest.approx(1000.0)
+
+
+# --------------------------- status text ---------------------------
+
+
+def test_status_text_is_the_frequency_under_the_mouse(qtbot: QtBot):
+    plot = SpectrogramPlot(make_spectrogram_view_model())
+
+    assert plot.status_text(QPointF(0.5, 1234.4)) == "frequency: 1234 Hz"
+
+
+def test_status_text_reads_frequency_on_the_mel_scale(qtbot: QtBot):
+    plot = SpectrogramPlot(make_spectrogram_view_model())
+    plot.is_mel = True
+
+    text = plot.status_text(QPointF(0.5, float(phon.Hz_to_mel(500.0))))
+
+    assert text == "frequency: 500 Hz"

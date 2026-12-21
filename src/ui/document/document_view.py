@@ -515,12 +515,10 @@ class DocumentView(QWidget):
                 self.view_model.continue_selection(x)
             self.is_dragging = True
         elif plot_under is not None:
-            if frequency is not None:
-                status_msg = self.tr(
-                    "Cursor time: {:.3f}s, frequency: {:.0f} Hz"
-                ).format(x, frequency)
-            else:
-                status_msg = self.tr("Cursor time: {:.3f}s").format(x)
+            status_msg = self.tr("Cursor time: {:.3f}s").format(x)
+            detail = plot_under.status_text(mouse_point)
+            if detail:
+                status_msg += ", " + detail
             self.message_label.setText(status_msg)
 
     def left_button_is_down(self) -> bool:
