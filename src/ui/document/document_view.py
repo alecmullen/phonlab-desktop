@@ -37,6 +37,7 @@ from ui.document.component.paste_special_dialog import PasteSpecialDialog
 from ui.document.component.resample_dialog import ResampleAudioDialog
 from ui.document.component.save_textgrid_dialog import SaveTextGridDialog
 from ui.document.component.scale_dialog import ScaleAudioDialog
+from ui.document.component.status_label import StatusLabel
 from ui.document.document_view_model import DocumentViewModel
 from ui.document.state.audio_channel_state import AudioState
 from ui.document.state.audio_loaded import AudioLoaded
@@ -107,7 +108,7 @@ class DocumentView(QWidget):
         bottom_layout.setContentsMargins(0, 0, 0, 0)
         bottom_layout.setSpacing(0)
 
-        self.message_label = QLabel("")
+        self.message_label = StatusLabel("", self)
         bottom_layout.addWidget(self.message_label)
         bottom_layout.addStretch(1)
 
@@ -529,7 +530,8 @@ class DocumentView(QWidget):
                 self.view_model.continue_selection(x)
             self.is_dragging = True
         elif plot_under is not None:
-            status_msg = self.tr("Cursor time: {:.3f}s").format(x)
+            time_text = f"<code>{x:.3f}</code>"
+            status_msg = self.tr("Cursor time: {}s").format(time_text)
             detail = plot_under.status_text(mouse_point)
             if detail:
                 status_msg += ", " + detail
