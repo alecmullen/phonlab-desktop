@@ -1205,6 +1205,16 @@ def test_view_toggles_follow_the_current_document(main_window: MainWindow):
     assert checked_toggles(main_window) == {PlotType.WAVEFORM, PlotType.ANNOTATION}
 
 
+def test_the_time_series_toggle_adds_a_pane(main_window: MainWindow):
+    doc = add_document(main_window)
+    load_signal(doc, np.zeros(1000), 1000)
+
+    main_window.timeseriesview_action.trigger()
+
+    assert doc.view_model.plot_layout_state.time_series_count() == 1
+    assert PlotType.TIME_SERIES in checked_toggles(main_window)
+
+
 def test_a_layout_change_in_a_document_updates_the_toggles(main_window: MainWindow):
     doc = add_document(main_window)
     load_signal(doc, np.zeros(1000), 1000)
