@@ -529,3 +529,26 @@ def test_status_text_reads_frequency_on_the_mel_scale(qtbot: QtBot):
     text = plot.status_text(QPointF(0.5, float(phon.Hz_to_mel(500.0))))
 
     assert text == "frequency: 500 Hz"
+
+
+def test_status_text_adds_the_formants_at_the_cursor_time(qtbot: QtBot):
+    plot = SpectrogramPlot(make_spectrogram_view_model())
+    plot.plot_formants(
+        FormantTrackState(
+            np.array([0.10, 0.11]),
+            np.array([[500.0, 1500.0, np.nan, 3500.0], [510.0, 1510, 2510, 3510]]),
+        )
+    )
+
+    text = plot.status_text(QPointF(0.101, 1000.0))
+
+    assert text == "frequency: 1000 Hz; F1 500 Hz, F2 1500 Hz, F4 3500 Hz"
+
+
+def test_status_text_has_no_formants_away_from_the_frames(qtbot: QtBot):
+    plot = SpectrogramPlot(make_spectrogram_view_model())
+    plot.plot_formants(
+        FormantTrackState(np.array([0.10, 0.11]), np.full((2, 4), 500.0))
+    )
+
+    assert plot.status_text(QPointF(0.5, 1000.0)) == "frequency: 1000 Hz"
