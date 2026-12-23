@@ -73,9 +73,20 @@ class TimeSeriesViewModel(ViewModel):
         if source != self.state.source:
             return  # another source was chosen meanwhile
         self.series = series
-        defaults = DEFAULT_COLUMNS.get(source.name, series.names[:1])
-        self.shown = [name for name in defaults if name in series.columns]
+        if not (self.shown and set(self.shown) <= set(series.names)):
+            # A new kind of data: show its default columns. The same kind measured
+            # again (new settings or audio) keeps the columns chosen.
+            defaults = DEFAULT_COLUMNS.get(source.name, series.names[:1])
+            self.shown = [name for name in defaults if name in series.columns]
         self._emit(to_time_series_state(source, series, self.shown))
+
+    def set_columns(self, names: list[str]):
+        """Show the columns `names`, in the source's order"""
+        source = self.state.source
+        if source is None or self.state.is_loading:
+            return
+        self.shown = [name for name in self.series.names if name in names]
+        self._emit(to_time_series_state(source, self.series, self.shown))
 
     def status_text(self, t: float) -> str:
         """The value of each column shown at time `t`, for the status bar"""
