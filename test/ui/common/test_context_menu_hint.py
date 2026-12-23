@@ -1,4 +1,5 @@
 from PyQt6.QtGui import QPalette
+from PyQt6.QtWidgets import QMenu
 from pytestqt.qtbot import QtBot
 
 from ui.common.context_menu_hint import ContextMenuHint, ContextMenuHintAction
@@ -77,3 +78,22 @@ def test_action_create_widget_builds_context_menu_hint_with_same_text(qtbot: QtB
     assert isinstance(widget, ContextMenuHint)
     assert widget.label_title.text() == "Copy"
     assert widget.label_hint.text() == "Ctrl+C"
+
+
+def test_entering_widget_makes_its_action_the_menus_active_action(qtbot: QtBot):
+    """The menu gets no mouse move over a widget action, so a submenu row hovered
+    just before would stay highlighted"""
+    menu = QMenu()
+    qtbot.addWidget(menu)
+    submenu = menu.addMenu("Choose source")
+    action = ContextMenuHintAction("Choose data…", parent=menu)
+    menu.addAction(action)
+    menu.show()
+    assert submenu is not None
+    menu.setActiveAction(submenu.menuAction())
+
+    widget = menu.findChild(ContextMenuHint)
+    assert widget is not None
+    widget.enterEvent(None)
+
+    assert menu.activeAction() is action

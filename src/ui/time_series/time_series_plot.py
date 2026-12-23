@@ -107,6 +107,15 @@ class TimeSeriesPlot(DocumentPlot):
         )
         self.choose_data_action.triggered.connect(self.open_columns_dialog)
         menu.addAction(self.choose_data_action)
+        self.voiced_action = ContextMenuHintAction(
+            self.tr("Voiced frames only"), parent=self
+        )
+        self.voiced_action.setCheckable(True)
+        self.voiced_action.setToolTip(
+            self.tr("Blank the frames that phon.VAD() finds voiceless")
+        )
+        self.voiced_action.triggered.connect(self.view_model.set_voiced_only)
+        menu.addAction(self.voiced_action)
         self.ctrlMenu.menuAction().setVisible(False)
 
         self.show_state(self.view_model.state)
@@ -168,6 +177,11 @@ class TimeSeriesPlot(DocumentPlot):
         self.state = state
         self.choose_proxy.setVisible(state.source is None)
         self.choose_data_action.setEnabled(bool(state.available))
+        # setChecked() sends `toggled` but not `triggered`, so this asks nothing
+        self.voiced_action.setEnabled(state.source is not None)
+        self.voiced_action.setChecked(
+            state.source is not None and state.source.voiced_only
+        )
 
         if state.source is not None and state.is_loading:
             message = self.tr("Computing {}…").format(state.source.label)

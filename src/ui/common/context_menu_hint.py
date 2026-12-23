@@ -1,8 +1,9 @@
 from PyQt6.QtCore import QEvent, QObject, Qt
-from PyQt6.QtGui import QEnterEvent, QHideEvent, QPalette
+from PyQt6.QtGui import QAction, QEnterEvent, QHideEvent, QPalette
 from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
+    QMenu,
     QSizePolicy,
     QSpacerItem,
     QWidget,
@@ -16,9 +17,11 @@ class ContextMenuHint(QWidget):
         action_text: str,
         hint_text: str | None = None,
         parent: QWidget | None = None,
+        menu_action: QAction | None = None,
     ):
         super().__init__(parent)
 
+        self.menu_action = menu_action
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
 
         layout = QHBoxLayout(self)
@@ -37,6 +40,11 @@ class ContextMenuHint(QWidget):
             layout.addWidget(self.label_hint)
 
     def enterEvent(self, event: QEnterEvent | None):
+        # The menu never sees the mouse move onto this widget, so the row that was
+        # active before (such as a submenu's) would stay highlighted
+        menu = self.parentWidget()
+        if isinstance(menu, QMenu) and self.menu_action is not None:
+            menu.setActiveAction(self.menu_action)
         self.highlight(True)
 
     def leaveEvent(self, a0: QEvent | None):
@@ -69,4 +77,4 @@ class ContextMenuHintAction(QWidgetAction):
         self.hint_text = hint_text
 
     def createWidget(self, parent: QWidget | None = None) -> QWidget:
-        return ContextMenuHint(self.action_text, self.hint_text, parent)
+        return ContextMenuHint(self.action_text, self.hint_text, parent, self)
