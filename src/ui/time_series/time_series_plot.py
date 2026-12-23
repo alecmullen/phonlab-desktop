@@ -14,6 +14,7 @@ from ui.time_series.state.time_series_state import (
 from ui.time_series.time_series_view_model import TimeSeriesViewModel
 
 TRACE_COLOR = "#1f77b4"
+LABEL_TEXT_COLOR = "#808080"
 
 
 def value_range(values: np.ndarray) -> tuple[float, float]:
@@ -60,7 +61,7 @@ class TimeSeriesPlot(DocumentPlot):
         self.getViewBox().sigResized.connect(self._reposition_button)
 
         # Says what the pane is doing when it has nothing to draw
-        self.center_label = pg.LabelItem("", size="14pt", color="#808080")
+        self.center_label = pg.LabelItem("", size="14pt", color=LABEL_TEXT_COLOR)
         self.center_label.setParentItem(self.getViewBox())
         self.center_label.anchor(itemPos=(0.5, 0.5), parentPos=(0.5, 0.5))
 
