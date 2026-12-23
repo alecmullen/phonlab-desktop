@@ -1,11 +1,76 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
+import numpy as np
+
+from core.time_series.entity.time_series import TimeSeries
+from core.time_series.entity.time_series_options import TimeSeriesOptions
+from res.constants import (
+    F0_MAX_HZ,
+    F0_MIN_HZ,
+    F0_STEP_SEC,
+    FORMANT_VOICING_THRESHOLD,
+)
 from ui.base.state import State
 
 
 @dataclass(frozen=True)
-class TimeSeriesState(State):
-    """What a time-series pane shows. With no `source` (its name, for people to
-    read) the pane is empty and offers to choose one."""
+class TimeSeriesSourceState(State):
+    """Where a time-series pane takes its data from: the phonlab function `name`
+    run on the recording. `f0_min`, `f0_max` (Hz) and `step` (s) are the settings
+    of phon.get_f0. With `voiced_only`, frames phon.VAD() finds voiceless are
+    blank."""
 
-    source: str = ""
+    name: str
+    f0_min: int = F0_MIN_HZ
+    f0_max: int = F0_MAX_HZ
+    step: float = F0_STEP_SEC
+    voiced_only: bool = False
+    voicing_threshold: float = FORMANT_VOICING_THRESHOLD
+
+    @property
+    def label(self) -> str:
+        return f"phon.{self.name}"
+
+
+def to_time_series_options(source: TimeSeriesSourceState) -> TimeSeriesOptions:
+    return TimeSeriesOptions(
+        source.f0_min,
+        source.f0_max,
+        source.step,
+        source.voiced_only,
+        source.voicing_threshold,
+    )
+
+
+@dataclass(frozen=True)
+class TraceState(State):
+    """One column of the data, drawn as a line"""
+
+    name: str
+    values: np.ndarray
+
+
+@dataclass(frozen=True)
+class TimeSeriesState(State):
+    """What a time-series pane shows. With no `source` the pane is empty and offers
+    to choose one. `sec` holds the time of each frame of the `traces` shown."""
+
+    source: TimeSeriesSourceState | None = None
+    sec: np.ndarray = field(default_factory=lambda: np.zeros(0))
+    traces: tuple[TraceState, ...] = ()
+    is_loading: bool = False
+    error: str = ""
+
+
+def to_time_series_state(
+    source: TimeSeriesSourceState, series: TimeSeries, shown: list[str]
+) -> TimeSeriesState:
+    return TimeSeriesState(
+        source=source,
+        sec=series.sec,
+        traces=tuple(
+            TraceState(name, series.columns[name])
+            for name in shown
+            if name in series.columns
+        ),
+    )
