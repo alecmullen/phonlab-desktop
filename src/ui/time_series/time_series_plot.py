@@ -107,7 +107,7 @@ class TimeSeriesPlot(DocumentPlot):
         )
         self.choose_data_action.triggered.connect(self.open_columns_dialog)
         menu.addAction(self.choose_data_action)
-        self.voiced_action = QAction(self.tr("Voiced frames only"), self)
+        self.voiced_action = ContextMenuHintAction(self.tr("Voiced frames only"), parent=self)
         self.voiced_action.setCheckable(True)
         self.voiced_action.setToolTip(
             self.tr("Blank the frames that phon.VAD() finds voiceless")
