@@ -82,3 +82,11 @@ class PlotLayoutState(State):
             return PlotLayoutState((*self.plots, plot_type))
         rest = tuple(plot for plot in self.plots if plot != plot_type)
         return PlotLayoutState(rest) if rest else self
+
+    def with_time_series_count(self, count: int) -> "PlotLayoutState":
+        """This layout with `count` time-series panes, unless that would leave no
+        plot at all"""
+        rest = tuple(plot for plot in self.plots if plot != PlotType.TIME_SERIES)
+        if not rest and count == 0:
+            return self
+        return PlotLayoutState((*rest, *[PlotType.TIME_SERIES] * count))

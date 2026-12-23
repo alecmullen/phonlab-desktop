@@ -63,5 +63,14 @@ QToolBar QToolButton:checked {
     background: $highlight;
     border-color: $highlight_secondary;
 }
-QToolBar QToolButton:disabled { color: #8c8c8c; }
+QToolBar QToolButton:disabled { color: $text_disabled; }
+QToolBar QToolButton[popupMode="1"] { padding-right: 18px; }
+QToolBar QToolButton::menu-button {
+    border-left: 1px solid palette(dark);
+    width: 16px;
+}
+QToolBar QToolButton::menu-arrow {
+    width: 12px;
+    height: 12px;
+}
 """)

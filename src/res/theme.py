@@ -8,10 +8,12 @@ THEMES = {
     Qt.ColorScheme.Light: {
         "highlight": "#B3D7FF",
         "highlight_secondary": "#2F6FC4",
+        "text_disabled": "#8c8c8c",
     },
     Qt.ColorScheme.Dark: {
         "highlight": "#3F638B",
         "highlight_secondary": "#7B99BA",
+        "text_disabled": "#8c8c8c",
     },
 }
 
