@@ -13,15 +13,21 @@ from core.import_metadata.entity.metadata import MetadataColumn, MetadataTarget
 from core.inspect_database.entity.table_data import TableData
 from core.project.entity.recording import Recording, RecordingUpsertResult
 from data.annotation.datasource.annotation_datasource import AnnotationDataSource
-from data.annotation.entity.annotation import AnnotationEntity
 from data.annotation.entity.annotation_node import AnnotationNodeEntity
+from data.annotation.entity.recording import RecordingEntity
 from data.annotation.mapping.annotation_mapping import (
     entity_to_annotation,
     entity_to_label,
     entity_to_recording,
     label_to_entity,
+    recording_to_entity,
     row_to_tier_label,
     type_to_entity,
+)
+from data.annotation.mapping.metadata_mapping import (
+    metadata_table,
+    to_sql_columns,
+    to_table_data,
 )
 
 
@@ -37,7 +43,7 @@ class DataAnnotationRepository(AnnotationRepository):
             )
 
         return self.local_datasource.add_annotation(
-            AnnotationEntity(file_stem=file_stem)
+            RecordingEntity(file_stem=file_stem)
         )
 
     def create_annotations_if_missing(self, file_stems: list[str]) -> None:
@@ -153,7 +159,16 @@ class DataAnnotationRepository(AnnotationRepository):
     def upsert_recordings(
         self, recordings: list[Recording], remove_others: bool = True
     ) -> RecordingUpsertResult:
-        return self.local_datasource.upsert_recordings(recordings, remove_others)
+        all_talkers = [
+            name
+            for recording in recordings
+            for name in [*recording.talkers, *recording.channel_talkers.values()]
+        ]
+        entities = [recording_to_entity(recording) for recording in recordings]
+        result = self.local_datasource.upsert_recordings(
+            entities, all_talkers, remove_others
+        )
+        return RecordingUpsertResult(*result)
 
     def list_recordings(self) -> list[Recording]:
         channels = self.local_datasource.list_channels()
@@ -166,7 +181,8 @@ class DataAnnotationRepository(AnnotationRepository):
         return self.local_datasource.list_talkers()
 
     def builtin_columns(self, target: MetadataTarget) -> list[str]:
-        return self.local_datasource.builtin_columns(target)
+        entity, _ = metadata_table(target)
+        return self.local_datasource.builtin_columns(entity)
 
     def add_metadata(
         self,
@@ -174,10 +190,12 @@ class DataAnnotationRepository(AnnotationRepository):
         columns: list[MetadataColumn],
         values: dict[str, dict[str, Any]],
     ) -> int:
-        return self.local_datasource.add_metadata(target, columns, values)
+        return self.local_datasource.add_metadata(
+            *metadata_table(target), to_sql_columns(columns), values
+        )
 
     def read_metadata(self, target: MetadataTarget) -> dict[str, dict[str, Any]]:
-        return self.local_datasource.read_metadata(target)
+        return self.local_datasource.read_metadata(*metadata_table(target))
 
     def tier_label_counts(self, tier_name: str) -> dict[str, int]:
         return self.local_datasource.tier_label_counts(tier_name)
@@ -185,10 +203,11 @@ class DataAnnotationRepository(AnnotationRepository):
     def replace_words(
         self, columns: list[MetadataColumn], rows: list[tuple[str, dict[str, Any]]]
     ) -> int:
-        return self.local_datasource.replace_words(columns, rows)
+        return self.local_datasource.replace_words(to_sql_columns(columns), rows)
 
     def list_tables(self) -> list[str]:
         return self.local_datasource.list_tables()
 
     def read_table(self, name: str, limit: int) -> TableData:
-        return self.local_datasource.read_table(name, limit)
+        table = self.local_datasource.read_table(name, limit)
+        return to_table_data(table)
