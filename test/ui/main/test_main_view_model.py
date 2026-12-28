@@ -9,6 +9,7 @@ from support.view_models import make_main_view_model
 
 from core.settings.app_settings import settings
 from core.settings.entity.tier_layout import TierLayout
+from core.settings.export_folders import LoadExportFolders, SaveExportFolders
 from core.settings.load_display_plan import LoadDisplayPlan
 from core.settings.load_tier_layout import LoadTierLayout
 from core.settings.save_display_plan import SaveDisplayPlan
@@ -389,3 +390,41 @@ def test_close_project_keeps_current_tier_layout():
 
     assert settings.hidden_tiers == ["hidden"]
     assert settings.tier_order == ["a", "b"]
+
+
+def test_opening_a_project_uses_its_export_folders(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(settings, "export_folders", {"get_f0": "/other/project"})
+    load = mock_use_case(LoadExportFolders)
+    load.return_value = {"get_f0": "/out"}
+    view_model = make_main_view_model(load_export_folders=load)
+
+    view_model.set_dir_path("/some/dir")
+
+    assert view_model.export_folders == {"get_f0": "/out"}
+
+
+def test_an_export_folder_is_remembered_in_the_project(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(settings, "export_folders", {})
+    save = mock_use_case(SaveExportFolders)
+    view_model = make_main_view_model(save_export_folders=save)
+    view_model.set_dir_path("/some/dir")
+
+    view_model.remember_export_folder("get_f0", "/out")
+
+    assert view_model.export_folders == {"get_f0": "/out"}
+    assert save.call_args.args == ({"get_f0": "/out"}, "/some/dir")
+
+
+def test_an_export_folder_outside_a_project_is_not_saved(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(settings, "export_folders", {})
+    save = mock_use_case(SaveExportFolders)
+    view_model = make_main_view_model(save_export_folders=save)
+
+    view_model.remember_export_folder("get_f0", "/out")
+
+    assert view_model.export_folders == {"get_f0": "/out"}
+    save.assert_not_called()

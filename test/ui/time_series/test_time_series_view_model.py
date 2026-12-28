@@ -3,7 +3,10 @@ import pytest
 from support.job_manager import FakeJobManager
 from support.view_models import make_time_series_view_model
 
-from ui.time_series.state.time_series_state import TimeSeriesSourceState
+from ui.time_series.state.time_series_state import (
+    TimeSeriesExported,
+    TimeSeriesSourceState,
+)
 from ui.time_series.time_series_view_model import COMPUTE_KEY, TimeSeriesViewModel
 
 FS = 16000
@@ -148,3 +151,36 @@ def test_voiced_frames_only_unchanged_does_nothing(qtbot):  # noqa: ANN001
 
     assert len(view_model.job_managers[COMPUTE_KEY].jobs) == jobs
     assert not view_model.state.is_loading
+
+
+def test_the_default_export_path_is_the_recordings_name_beside_it(qtbot):  # noqa: ANN001
+    view_model = computed_view_model()
+    view_model.set_recording("/rec/s01.wav", {})
+
+    assert view_model.default_export_path() == "/rec/s01.csv"
+
+
+def test_the_default_export_path_is_in_the_folder_last_used(qtbot):  # noqa: ANN001
+    view_model = computed_view_model()
+    view_model.set_recording("/rec/s01.wav", {"get_f0": "/out/f0"})
+
+    assert view_model.default_export_path() == "/out/f0/s01.csv"
+
+
+def test_export_writes_the_data_and_tells_of_a_new_folder(qtbot, tmp_path):  # noqa: ANN001
+    view_model = computed_view_model()
+    view_model.set_recording("/rec/s01.wav", {})
+    emitted = []
+    view_model.subscribe(emitted.append)
+    path = tmp_path / "s01.csv"
+
+    view_model.export_csv(str(path))
+
+    assert path.read_text().startswith("sec,f0,rms,c,HNR\n")
+    assert emitted == [TimeSeriesExported("get_f0", str(tmp_path))]
+
+    view_model.set_recording("/rec/s01.wav", {"get_f0": str(tmp_path)})
+    emitted.clear()
+    view_model.export_csv(str(path))
+
+    assert emitted == []

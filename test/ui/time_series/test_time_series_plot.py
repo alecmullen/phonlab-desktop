@@ -2,6 +2,7 @@ import numpy as np
 import pyqtgraph as pg
 import pytest
 from PyQt6.QtCore import QPointF
+from PyQt6.QtWidgets import QFileDialog
 from pytestqt.qtbot import QtBot
 from support.view_models import make_time_series_view_model
 
@@ -79,6 +80,7 @@ def test_the_pane_menu_has_its_own_items_and_none_of_pyqtgraphs(qtbot: QtBot):
         plot.source_menu.menuAction(),
         plot.choose_data_action,
         plot.voiced_action,
+        plot.export_action,
     ]
     assert not plot.choose_data_action.isEnabled()  # nothing to choose from yet
 
@@ -239,3 +241,26 @@ def test_voiced_frames_only_measures_the_source_again(qtbot: QtBot):
     source = plot.view_model.state.source
     assert source is not None and source.voiced_only
     assert plot.voiced_action.isChecked()
+
+
+def test_export_starts_from_the_default_path_and_exports_there(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+):
+    plot = make_plot()
+    plot.show_state(THREE_TRACES)
+    assert plot.export_action.isEnabled()
+    offered = []
+    exported = []
+
+    def fake_dialog(parent, caption, directory, filter):  # noqa: ANN001, ANN202
+        offered.append(directory)
+        return "/out/chosen.csv", filter
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", fake_dialog)
+    monkeypatch.setattr(plot.view_model, "default_export_path", lambda: "/d/a.csv")
+    monkeypatch.setattr(plot.view_model, "export_csv", exported.append)
+
+    plot.export_csv()
+
+    assert offered == ["/d/a.csv"]
+    assert exported == ["/out/chosen.csv"]

@@ -21,6 +21,10 @@ class AppSettings:
     # named here uses the default font.
     tier_fonts: dict[str, str] = field(default_factory=dict)
 
+    # The folder each kind of time-series data was last exported to (in the open
+    # project), by kind: a phonlab function's name
+    export_folders: dict[str, str] = field(default_factory=dict)
+
     enable_annotation = True
 
 

@@ -60,6 +60,7 @@ from core.project_layout.suggest_talker_names import SuggestTalkerNames
 from core.read_tiers.preview_annotation_table import PreviewAnnotationTable
 from core.save_audio.save_audio import SaveAudio
 from core.settings.entity.tier_layout import TierLayout
+from core.settings.export_folders import LoadExportFolders, SaveExportFolders
 from core.settings.load_display_plan import LoadDisplayPlan
 from core.settings.load_tier_layout import LoadTierLayout
 from core.settings.save_display_plan import SaveDisplayPlan
@@ -67,6 +68,7 @@ from core.settings.save_tier_layout import SaveTierLayout
 from core.spectrogram.compute_sgram import ComputeSpectrogram
 from core.spectrogram.compute_sgram_mmap import ComputeSpectrogramMmap
 from core.time_series.compute_time_series import ComputeTimeSeries
+from core.time_series.write_time_series_csv import WriteTimeSeriesCsv
 from core.track_formants.track_formants import TrackFormants
 from core.track_formants.warm_up_formants import WarmUpFormantTracking
 from core.transform_audio.filter_audio import FilterAudio
@@ -216,6 +218,8 @@ def make_main_view_model(
     save_display_plan: SaveDisplayPlan | None = None,
     load_tier_layout: LoadTierLayout | None = None,
     save_tier_layout: SaveTierLayout | None = None,
+    load_export_folders: LoadExportFolders | None = None,
+    save_export_folders: SaveExportFolders | None = None,
     warm_up_formants: WarmUpFormantTracking | None = None,
     close_project_database: Callable[[str], None] | None = None,
 ) -> MainViewModel:
@@ -225,6 +229,9 @@ def make_main_view_model(
     if load_tier_layout is None:
         load_tier_layout = mock_use_case(LoadTierLayout)
         load_tier_layout.return_value = TierLayout()
+    if load_export_folders is None:
+        load_export_folders = mock_use_case(LoadExportFolders)
+        load_export_folders.return_value = {}
     repository = repository or SeedableAnnotationRepository()
     add_project_files = AddProjectFiles(repository, ParseTextGrid(repository))
     return MainViewModel(
@@ -232,6 +239,8 @@ def make_main_view_model(
         save_display_plan or mock_use_case(SaveDisplayPlan),
         load_tier_layout,
         save_tier_layout or mock_use_case(SaveTierLayout),
+        load_export_folders,
+        save_export_folders or mock_use_case(SaveExportFolders),
         warm_up_formants or mock_use_case(WarmUpFormantTracking),
         lambda _dir_path: add_project_files,
         lambda _dir_path: RebuildProject(
@@ -293,8 +302,12 @@ def make_word_import_view_model(
 
 def make_time_series_view_model(
     compute_time_series: ComputeTimeSeries | None = None,
+    write_time_series_csv: WriteTimeSeriesCsv | None = None,
 ) -> TimeSeriesViewModel:
-    return TimeSeriesViewModel(compute_time_series or ComputeTimeSeries())
+    return TimeSeriesViewModel(
+        compute_time_series or ComputeTimeSeries(),
+        write_time_series_csv or WriteTimeSeriesCsv(),
+    )
 
 
 def make_spectrogram_view_model(

@@ -64,6 +64,15 @@ class TimeSeriesState(State):
     error: str = ""
 
 
+@dataclass(frozen=True)
+class TimeSeriesExported(State):
+    """Data of the kind `kind` (a phonlab function's name) was exported to `folder`,
+    where data of that kind is exported next"""
+
+    kind: str
+    folder: str
+
+
 def to_time_series_state(
     source: TimeSeriesSourceState, series: TimeSeries, shown: list[str]
 ) -> TimeSeriesState:
