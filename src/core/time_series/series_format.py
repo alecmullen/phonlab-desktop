@@ -23,16 +23,21 @@ def data_rows(lines: list[str], series_format: SeriesFormat) -> list[list[str]]:
     ]
 
 
-def guess_series_format(lines: list[str], duration: float | None) -> SeriesFormat:
-    """Work out how the non-empty `lines` of a time-series file are laid out. The
-    line before the data names the columns if it has a name for each that is not
-    all numbers. The time column is the one with a usual name for time, else the
-    first that increases and stays within the audio's `duration` (s) if known,
-    else the first."""
+def guess_series_format(
+    lines: list[str],
+    duration: float | None,
+    delimiter: str | None = None,
+    skip: int | None = None,
+) -> SeriesFormat:
+    """Work out how the non-empty `lines` of a time-series file are laid out, but for
+    the `delimiter` and number of lines to `skip` if given. The line before the data
+    names the columns if it has a name for each that is not all numbers. The time
+    column is the one with a usual name for time, else the first that increases
+    and stays within the audio's `duration` (s) if known, else the first."""
     if not lines:
         raise ValueError("Nothing to read")
-    delimiter = detect_delimiter(lines)
-    skip = guess_skip(lines, delimiter)
+    delimiter = delimiter or detect_delimiter(lines)
+    skip = guess_skip(lines, delimiter) if skip is None else skip
     rows = data_rows(lines, SeriesFormat(delimiter, skip))
     if not rows:
         raise ValueError(f"No data after {skip} lines")

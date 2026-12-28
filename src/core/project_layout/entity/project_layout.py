@@ -3,6 +3,7 @@ from enum import Enum
 
 from core.project.constants import LAYOUT_VERSION, PROJECT_AUDIO_EXTENSIONS
 from core.read_tiers.table_format import TableFormat
+from core.time_series.entity.series_format import SeriesFormat
 
 
 def is_within(directory: str, folder: str) -> bool:
@@ -69,7 +70,10 @@ class DataFileRole:
         For an annotation, the name of the tier it holds (the `name` by default).
 
     table : TableFormat or None
-        For an annotation, how to read the file as a table (None: work it out)."""
+        For an annotation, how to read the file as a table (None: work it out).
+
+    series : SeriesFormat or None
+        For time series data, how to read the file (None: work it out)."""
 
     name: str
     suffix: str = ""
@@ -77,6 +81,7 @@ class DataFileRole:
     kind: DataFileKind = DataFileKind.OTHER
     tier: str = ""
     table: TableFormat | None = None
+    series: SeriesFormat | None = None
 
     @property
     def tier_name(self) -> str:

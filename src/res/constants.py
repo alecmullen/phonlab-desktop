@@ -127,6 +127,8 @@ F0_STEP_SEC = 0.005
 TIME_COLUMN_NAMES = ("sec", "secs", "seconds", "time", "times", "t")
 # How far past the end of the audio the times of a time-series file may go
 TIME_SERIES_DURATION_SLACK = 1.05
+# The rows of a time-series file shown when checking how it reads
+SERIES_PREVIEW_ROWS = 12
 FORMANT_DOCS = {
     "ifc": "acoustphon.html#phonlab.IFC_formants",
     "lpc": "acoustphon.html#phonlab.LPC_formants",

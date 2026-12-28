@@ -15,6 +15,7 @@ from core.project_layout.entity.project_layout import (
     ProjectLayout,
 )
 from core.read_tiers.table_format import ColumnRole, TableFormat, TimeUnit
+from core.time_series.entity.series_format import SeriesFormat
 
 TOML_NAME = "phonlab.toml"
 
@@ -34,6 +35,24 @@ def _table_from_dict(data: dict[str, Any]) -> TableFormat:
         int(data["skip"]),
         tuple(ColumnRole(role) for role in data["columns"]),
         TimeUnit(data.get("unit", TimeUnit.AUTO.value)),
+    )
+
+
+def _series_to_dict(series: SeriesFormat) -> dict[str, Any]:
+    return {
+        "delimiter": series.delimiter,
+        "skip": series.skip,
+        "names": list(series.names),
+        "time_column": series.time_column,
+    }
+
+
+def _series_from_dict(data: dict[str, Any]) -> SeriesFormat:
+    return SeriesFormat(
+        str(data["delimiter"]),
+        int(data["skip"]),
+        tuple(str(name) for name in data.get("names", ())),
+        int(data.get("time_column", 0)),
     )
 
 
@@ -73,6 +92,7 @@ def layout_to_dict(layout: ProjectLayout) -> dict[str, Any]:
                 "kind": role.kind.value,
                 "tier": role.tier,
                 **({"table": _table_to_dict(role.table)} if role.table else {}),
+                **({"series": _series_to_dict(role.series)} if role.series else {}),
             }
             for role in layout.data_files
         ]
@@ -119,6 +139,7 @@ def layout_from_dict(data: dict[str, Any]) -> ProjectLayout:
                     DataFileKind(role.get("kind", DataFileKind.OTHER.value)),
                     str(role.get("tier", "")),
                     _table_from_dict(role["table"]) if "table" in role else None,
+                    _series_from_dict(role["series"]) if "series" in role else None,
                 )
                 for role in data.get("data_files", ())
             ),
