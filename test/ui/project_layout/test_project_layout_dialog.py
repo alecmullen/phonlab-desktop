@@ -8,6 +8,7 @@ from support.project_tree import make_tree, talker_tree
 from support.view_models import make_project_layout_view_model
 
 from ui.project_layout.component.annotation_table_dialog import AnnotationTableDialog
+from ui.project_layout.component.series_format_dialog import SeriesFormatDialog
 from ui.project_layout.project_layout_dialog import ProjectLayoutDialog
 
 
@@ -183,6 +184,36 @@ def test_extra_files_can_be_made_tiers_in_the_dialog(
     columns.click()
 
     assert asked == [0, 0]  # and again when the user asks
+
+
+def test_extra_files_can_be_made_time_series_in_the_dialog(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    asked: list[int] = []
+    monkeypatch.setattr(
+        SeriesFormatDialog,
+        "edit",
+        staticmethod(
+            lambda view_model, index, parent=None: asked.append(index) or True
+        ),
+    )
+    make_tree(tmp_path, ["s1.wav", "s1_f0.txt", "s2.wav", "s2_f0.txt"])
+    dialog = make_dialog(qtbot, tmp_path)
+    kind, tier, columns = dialog.role_widgets[0]
+
+    kind.setCurrentIndex(kind.findData("time_series"))
+
+    assert asked == [0]  # asked how the file is read as soon as it is time series
+    assert (tier.isEnabled(), columns.isEnabled()) == (False, True)
+
+    columns.click()
+
+    assert asked == [0, 0]
+
+    kind.setCurrentIndex(kind.findData("other"))
+
+    assert asked == [0, 0]  # nothing to ask about other files
+    assert not columns.isEnabled()
 
 
 def test_talker_template_typed_by_the_user_names_the_talkers(

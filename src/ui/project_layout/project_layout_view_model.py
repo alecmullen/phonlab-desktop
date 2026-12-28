@@ -35,6 +35,8 @@ from core.project_layout.template_variables import (
 )
 from core.read_tiers.preview_annotation_table import PreviewAnnotationTable
 from core.read_tiers.table_format import ColumnRole, TableFormat, TimeUnit
+from core.time_series.entity.series_format import SeriesFormat
+from core.time_series.preview_time_series_file import PreviewTimeSeriesFile
 from res.constants import PROJECT_PREVIEW_ROWS, PROJECT_REPORT_EXAMPLES
 from ui.base.view_model import ViewModel
 from ui.project_layout.state.annotation_table_state import AnnotationTableState
@@ -45,6 +47,10 @@ from ui.project_layout.state.project_layout_state import (
     FolderChoiceState,
     FolderLevelState,
     ProjectLayoutState,
+)
+from ui.project_layout.state.series_format_state import (
+    SeriesColumnState,
+    SeriesFormatState,
 )
 
 
@@ -63,6 +69,7 @@ class ProjectLayoutViewModel(ViewModel):
         save_layout: SaveProjectLayout,
         suggest_talker_names: SuggestTalkerNames,
         preview_annotation_table: PreviewAnnotationTable,
+        preview_time_series_file: PreviewTimeSeriesFile,
     ):
         super().__init__()
         self.dir_path = dir_path
@@ -73,6 +80,7 @@ class ProjectLayoutViewModel(ViewModel):
         self.save_layout = save_layout
         self.suggest_talker_names = suggest_talker_names
         self.preview_annotation_table = preview_annotation_table
+        self.preview_time_series_file = preview_time_series_file
 
         self.scan: ProjectScan | None = None
         self.suggestion = LayoutSuggestion(ProjectLayout())
@@ -412,6 +420,84 @@ class ProjectLayoutViewModel(ViewModel):
             role=replace(
                 role, table=table, tier=role.tier if tier is None else tier.strip()
             ),
+        )
+        self._set_layout(replace(self.layout, data_files=self._selected_roles()))
+
+    def series_format(
+        self, index: int, delimiter: str | None = None, skip: int | None = None
+    ) -> SeriesFormatState:
+        """How a file of a time-series kind reads, for the user to check: the first
+        such file in the project, as the layout has it, but with the delimiter and
+        number of lines to skip given taking the place of what the layout (or else
+        the file) says"""
+        role = self.candidates[index].role
+        sample = next(
+            (
+                (r.data_files[role.name], r.audio_file)
+                for r in self.resolved.recordings
+                if role.name in r.data_files
+            ),
+            None,
+        )
+        if sample is None:
+            return SeriesFormatState(
+                problem=self.tr("There is no file of this kind to look at.")
+            )
+
+        file, audio = sample
+        root = Path(self.dir_path)
+        same = delimiter is None and skip is None
+        try:
+            preview = self.preview_time_series_file(
+                str(root / file),
+                str(root / audio) if audio else None,
+                role.series if same else None,
+                delimiter,
+                skip,
+            )
+        except (ValueError, OSError) as err:
+            return SeriesFormatState(file_name=Path(file).name, problem=str(err))
+        names = preview.format.names
+        if same and role.series is not None:
+            names = (*role.series.names, *names[len(role.series.names) :])
+        return SeriesFormatState(
+            file_name=Path(file).name,
+            delimiter=preview.format.delimiter,
+            skip=preview.format.skip,
+            time_column=preview.format.time_column,
+            columns=[
+                SeriesColumnState(
+                    name,
+                    "" if summary.median is None else f"{summary.median:.4g}",
+                    ""
+                    if summary.low is None
+                    else f"{summary.low:.4g} – {summary.high:.4g}",
+                )
+                for name, summary in zip(names, preview.summaries)
+            ],
+            rows=preview.rows,
+            n_rows=preview.n_rows,
+        )
+
+    def set_role_series(
+        self,
+        index: int,
+        delimiter: str,
+        skip: int,
+        names: list[str],
+        time_column: int,
+    ):
+        """How files of a time-series kind are read: what separates their columns,
+        the lines before the data, a name for each column and which is the time"""
+        role = self.candidates[index].role
+        series = SeriesFormat(
+            delimiter,
+            skip,
+            tuple(name.strip() or f"col{i + 1}" for i, name in enumerate(names)),
+            time_column,
+        )
+        self.candidates[index] = replace(
+            self.candidates[index], role=replace(role, series=series)
         )
         self._set_layout(replace(self.layout, data_files=self._selected_roles()))
 
