@@ -9,6 +9,8 @@ TIER_ORDER_KEY = "tier_order"
 TIER_FONTS_KEY = "tier_fonts"
 # Where each kind of time-series data was last exported to
 EXPORT_FOLDERS_KEY = "export_folders"
+# The formant tracking settings a project opens with, if any
+FORMANTS_KEY = "formants"
 # The source of each time-series pane, top to bottom
 TIME_SERIES_PLAN_KEY = "time_series"
 

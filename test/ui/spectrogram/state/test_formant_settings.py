@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from core.track_formants.entity.formant_method import FormantMethod
@@ -8,6 +10,8 @@ from core.track_formants.entity.formant_options import (
 from ui.spectrogram.state.formant_settings import (
     FormantMethodState,
     FormantSettingsState,
+    from_formant_dict,
+    to_formant_dict,
     to_formant_options,
 )
 
@@ -60,3 +64,27 @@ def test_with_method_uses_that_methods_preemphasis_and_window_length(
         0.005,
         True,
     )  # kept
+
+
+def test_settings_survive_a_round_trip_through_what_is_saved():
+    settings = FormantSettingsState(
+        FormantMethodState.TVLP,
+        0.9,
+        FormantSpeakerType.SHORT,
+        order=12,
+        voiced_only=True,
+    )
+
+    saved = to_formant_dict(settings)
+
+    assert saved["method"] == "tvlp" and saved["speaker"] == "short"
+    assert from_formant_dict(saved) == settings
+
+
+def test_what_cannot_be_read_is_the_methods_default():
+    lpc = FormantSettingsState().with_method(FormantMethodState.LPC)
+
+    assert from_formant_dict(
+        {"method": "lpc", "speaker": "huge", "order": "twelve", "step": 1}
+    ) == replace(lpc, step=1)
+    assert from_formant_dict({"method": "nonesuch"}) == FormantSettingsState()

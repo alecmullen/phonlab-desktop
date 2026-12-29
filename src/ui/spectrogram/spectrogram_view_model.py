@@ -67,6 +67,10 @@ class SpectrogramViewModel(ViewModel):
         self.window_state = SpectrogramWindowState()
         self.formant_settings = FormantSettingsState()
         self.formant_track = FormantTrack()
+        # Whether formants are being shown, and the settings to track them with
+        # once the audio is prepped
+        self.formants_shown = False
+        self.pending_formants: FormantSettingsState | None = None
 
         self._buffer_generation = 0
         self._formant_generation = 0
@@ -107,6 +111,7 @@ class SpectrogramViewModel(ViewModel):
 
         @pyqtSlot(object)
         def on_success(prepped: dict[int, AudioSignal]):
+            pending = self.pending_formants
             new_state = to_audio_channel_state(prepped[0])
             self._rescale_window(self.prepped_audio_state, new_state)
             self.prepped_audio_state = new_state
@@ -116,6 +121,8 @@ class SpectrogramViewModel(ViewModel):
             else:
                 self.clear_formants()
             self.invalidate_spectrogram()
+            if pending is not None:
+                self.track_formants(pending)
             # Formants may still be tracking in the background
             self.state_changed.emit(
                 self._formant_progress()
@@ -311,9 +318,12 @@ class SpectrogramViewModel(ViewModel):
         self.formant_settings = settings
 
         if self.raw_audio_state is None or self.prepped_audio_state is None:
+            # Tracked once the audio is prepped
+            self.pending_formants = settings
             return
 
         self.clear_formants()
+        self.formants_shown = True
 
         # Every formant method does its own resampling and preemphasis, so
         # they take the raw audio rather than the spectrogram's prepped audio.
@@ -362,11 +372,17 @@ class SpectrogramViewModel(ViewModel):
             "formants", task, on_success, on_error, on_finished=on_finished
         )
 
+    def shown_formant_settings(self) -> FormantSettingsState | None:
+        """The settings of the formants shown, or None if none are"""
+        return self.formant_settings if self.formants_shown else None
+
     def _formant_progress(self) -> LoadProgressState:
         return LoadProgressState(True, self.tr("Tracking formants…"))
 
     def clear_formants(self):
         """Drop all formant dots and stop tracking in the background"""
+        self.formants_shown = False
+        self.pending_formants = None
         self._formant_generation += 1
         if "formants" in self.job_managers:
             self.state_changed.emit(LoadProgressState(False))

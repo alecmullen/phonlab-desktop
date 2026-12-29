@@ -61,6 +61,7 @@ from core.read_tiers.preview_annotation_table import PreviewAnnotationTable
 from core.save_audio.save_audio import SaveAudio
 from core.settings.entity.tier_layout import TierLayout
 from core.settings.export_folders import LoadExportFolders, SaveExportFolders
+from core.settings.formant_layout import LoadFormantLayout, SaveFormantLayout
 from core.settings.load_display_plan import LoadDisplayPlan
 from core.settings.load_tier_layout import LoadTierLayout
 from core.settings.save_display_plan import SaveDisplayPlan
@@ -228,6 +229,8 @@ def make_main_view_model(
     save_export_folders: SaveExportFolders | None = None,
     load_time_series_plan: LoadTimeSeriesPlan | None = None,
     save_time_series_plan: SaveTimeSeriesPlan | None = None,
+    load_formant_layout: LoadFormantLayout | None = None,
+    save_formant_layout: SaveFormantLayout | None = None,
     warm_up_formants: WarmUpFormantTracking | None = None,
     close_project_database: Callable[[str], None] | None = None,
 ) -> MainViewModel:
@@ -243,6 +246,9 @@ def make_main_view_model(
     if load_time_series_plan is None:
         load_time_series_plan = mock_use_case(LoadTimeSeriesPlan)
         load_time_series_plan.return_value = None
+    if load_formant_layout is None:
+        load_formant_layout = mock_use_case(LoadFormantLayout)
+        load_formant_layout.return_value = None
     repository = repository or SeedableAnnotationRepository()
     add_project_files = AddProjectFiles(repository, ParseTextGrid(repository))
     return MainViewModel(
@@ -254,6 +260,8 @@ def make_main_view_model(
         save_export_folders or mock_use_case(SaveExportFolders),
         load_time_series_plan,
         save_time_series_plan or mock_use_case(SaveTimeSeriesPlan),
+        load_formant_layout,
+        save_formant_layout or mock_use_case(SaveFormantLayout),
         warm_up_formants or mock_use_case(WarmUpFormantTracking),
         lambda _dir_path: add_project_files,
         lambda _dir_path: RebuildProject(

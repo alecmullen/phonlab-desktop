@@ -10,6 +10,7 @@ from support.view_models import make_main_view_model
 from core.settings.app_settings import settings
 from core.settings.entity.tier_layout import TierLayout
 from core.settings.export_folders import LoadExportFolders, SaveExportFolders
+from core.settings.formant_layout import LoadFormantLayout, SaveFormantLayout
 from core.settings.load_display_plan import LoadDisplayPlan
 from core.settings.load_tier_layout import LoadTierLayout
 from core.settings.save_display_plan import SaveDisplayPlan
@@ -20,6 +21,7 @@ from ui.document.state.plot_layout_state import PlotType
 from ui.main.main_view_model import MainViewModel
 from ui.main.state.openable_file import OpenableFile
 from ui.main.state.project_import_state import ImportStageState, ProjectImportState
+from ui.spectrogram.state.formant_settings import from_formant_dict
 from ui.time_series.state.time_series_state import (
     TimeSeriesPlanEntry,
     TimeSeriesSourceState,
@@ -489,11 +491,46 @@ def test_saving_the_window_layout_saves_the_time_series_plan():
     save = mock_use_case(SaveTimeSeriesPlan)
     view_model = make_main_view_model(save_time_series_plan=save)
     view_model.set_dir_path("/some/dir")
+    view_model.set_display_plan(
+        (PlotType.WAVEFORM, PlotType.TIME_SERIES, PlotType.TIME_SERIES)
+    )
     view_model.set_time_series_plan((None, PLAN[0]))
 
     view_model.save_window_layout()
 
-    assert save.call_args.args == (
-        [{}, to_plan_dict(PLAN[0])],
-        "/some/dir",
+    assert save.call_args.args == ([{}, to_plan_dict(PLAN[0])], "/some/dir")
+
+
+def test_only_the_panes_in_the_display_plan_have_their_sources_saved():
+    save = mock_use_case(SaveTimeSeriesPlan)
+    view_model = make_main_view_model(save_time_series_plan=save)
+    view_model.set_dir_path("/some/dir")
+    view_model.set_display_plan((PlotType.WAVEFORM, PlotType.TIME_SERIES))
+    view_model.set_time_series_plan((PLAN[0], PLAN[0]))
+
+    view_model.save_window_layout()
+    assert save.call_args.args[0] == [to_plan_dict(PLAN[0])]
+
+    view_model.set_display_plan((PlotType.WAVEFORM,))
+    view_model.save_window_layout()
+    assert save.call_args.args[0] == []
+
+
+def test_a_projects_saved_formant_tracking_is_loaded_and_saved_again():
+    load = mock_use_case(LoadFormantLayout)
+    load.return_value = {"method": "lpc"}
+    save = mock_use_case(SaveFormantLayout)
+    view_model = make_main_view_model(
+        load_formant_layout=load, save_formant_layout=save
     )
+
+    view_model.set_dir_path("/some/dir")
+    assert view_model.formant_settings == from_formant_dict({"method": "lpc"})
+
+    view_model.set_formant_settings(None)
+    view_model.save_window_layout()
+    assert save.call_args.args == (None, "/some/dir")
+
+    load.return_value = None
+    view_model.set_dir_path("/another/dir")
+    assert view_model.formant_settings is None
