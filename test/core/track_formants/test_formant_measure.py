@@ -1,28 +1,25 @@
-import threading
-from collections.abc import Callable
-
 import numpy as np
 import pandas as pd
 import pytest
 
+import core.time_series.track_time_series as track_time_series_module
 import core.track_formants.measure_formants as measure_formants_module
-import core.track_formants.track_formants as track_formants_module
-from core.play_audio.playback_gate import PLAYBACK_GATE
+from core.time_series.entity.time_series import TimeSeries
 from core.time_series.time_series_lock import TIME_SERIES_LOCK
+from core.time_series.track_time_series import TrackTimeSeries
 from core.track_formants.entity.formant_method import FormantMethod
 from core.track_formants.entity.formant_options import (
     FormantOptions,
     FormantSpeakerType,
 )
-from core.track_formants.track_formants import TrackFormants
+from core.track_formants.formant_measure import FormantMeasure
 
 FS = 1000
 
 
 @pytest.fixture
 def short_chunks(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(track_formants_module, "FORMANT_CHUNK_SEC", 3)
-    monkeypatch.setattr(track_formants_module, "FORMANT_CHUNK_OVERLAP_SEC", 1)
+    monkeypatch.setattr(track_time_series_module, "TIME_SERIES_CHUNK_SEC", 3)
 
 
 @pytest.fixture
@@ -55,14 +52,15 @@ def ramp(seconds: float) -> np.ndarray:
     return np.arange(int(seconds * FS)) / FS
 
 
+def track(
+    seconds: float, options: FormantOptions | None = None, priority_sec: float = 0.0
+) -> list[TimeSeries]:
+    measure = FormantMeasure(options or FormantOptions())
+    return list(TrackTimeSeries()(ramp(seconds), FS, measure, priority_sec))
+
+
 def test_short_file_is_one_chunk_with_the_params(ifc_calls: list[dict]):
-    chunks = list(
-        TrackFormants()(
-            ramp(2),
-            FS,
-            FormantOptions(preemphasis=0.9, speaker=FormantSpeakerType.SHORT),
-        )
-    )
+    chunks = track(2, FormantOptions(preemphasis=0.9, speaker=FormantSpeakerType.SHORT))
 
     assert len(chunks) == 1
     assert ifc_calls == [
@@ -76,47 +74,8 @@ def test_short_file_is_one_chunk_with_the_params(ifc_calls: list[dict]):
     )
 
 
-def test_chunks_cover_the_file_exactly_once(short_chunks: None, ifc_calls: list[dict]):
-    chunks = list(TrackFormants()(ramp(10), FS))
-
-    assert len(chunks) == 4  # 3 s chunks: 0-3, 3-6, 6-9, 9-
-    sec = np.concatenate([c.sec for c in chunks])
-    assert len(np.unique(np.round(sec, 6))) == len(sec)  # no frame twice
-    all_secs = np.sort(sec)
-    np.testing.assert_allclose(np.diff(all_secs), 0.01, atol=1e-9)  # no gaps
-    # frames sit at their true times, whichever chunk measured them
-    for chunk in chunks:
-        np.testing.assert_allclose(chunk.columns["F1"], chunk.sec * 1000, atol=1e-6)
-
-
-def test_chunk_analyzes_a_second_of_overlap_each_side(
-    short_chunks: None, ifc_calls: list[dict]
-):
-    list(TrackFormants()(ramp(10), FS))
-
-    starts = sorted(call["start"] for call in ifc_calls)
-    assert starts == [0.0, 2.0, 5.0, 8.0]  # chunk starts 0, 3, 6, 9 minus 1 s
-
-
-def test_chunks_are_yielded_outward_from_the_priority_time(
-    short_chunks: None, ifc_calls: list[dict]
-):
-    chunks = list(TrackFormants()(ramp(12), FS, priority_sec=7.0))
-
-    # chunk 2 (6-9 s) first, then its neighbors (later one first), then chunk 0
-    assert [round(c.sec[0]) for c in chunks] == [6, 9, 3, 0]
-
-
-def test_priority_past_the_end_starts_at_the_last_chunk(
-    short_chunks: None, ifc_calls: list[dict]
-):
-    chunks = list(TrackFormants()(ramp(7), FS, priority_sec=500.0))
-
-    assert round(chunks[0].sec[0]) == 6
-
-
 def test_track_columns_are_f1_to_f4(ifc_calls: list[dict]):
-    chunk = next(TrackFormants()(ramp(1), FS))
+    [chunk] = track(1)
 
     assert chunk.names == ["F1", "F2", "F3", "F4"]
 
@@ -149,7 +108,7 @@ def test_frames_offset_from_the_grid_are_each_kept_by_one_chunk(
 ):
     options = FormantOptions(FormantMethod.LPC, order=12)
 
-    chunks = list(TrackFormants()(ramp(10), FS, options))
+    chunks = track(10, options)
 
     sec = np.concatenate([c.sec for c in chunks])
     assert len(np.unique(sec)) == len(sec)  # no frame twice
@@ -172,59 +131,22 @@ def test_automatic_order_is_chosen_once_from_the_first_chunk(
 
     monkeypatch.setattr(measure_formants_module.phon, "choose_order", fake_choose_order)
 
-    list(TrackFormants()(ramp(10), FS, FormantOptions(FormantMethod.LPC), 7.0))
+    track(10, FormantOptions(FormantMethod.LPC), 7.0)
 
     assert chosen_from == [5.0]  # the chunk at 6 s, less a second of overlap
     assert [call["order"] for call in lpc_calls] == [14, 14, 14, 14]
 
 
 def test_chunks_carry_the_lpc_order_used(short_chunks: None, lpc_calls: list[dict]):
-    chunks = list(
-        TrackFormants()(ramp(7), FS, FormantOptions(FormantMethod.LPC, order=12))
-    )
+    chunks = track(7, FormantOptions(FormantMethod.LPC, order=12))
 
     assert [c.attrs["order"] for c in chunks] == [12, 12, 12]
 
 
-def run_in_thread(
-    target: Callable[[], object],
-) -> tuple[threading.Thread, threading.Event]:
-    done = threading.Event()
+def test_ifc_frames_are_on_a_10_ms_grid_whatever_the_step():
+    measure = FormantMeasure(FormantOptions(step=0.005))
 
-    def run():
-        target()
-        done.set()
-
-    thread = threading.Thread(target=run)
-    thread.start()
-    return thread, done
-
-
-def test_tracking_does_not_start_a_chunk_while_audio_plays(
-    short_chunks: None, ifc_calls: list[dict]
-):
-    chunks = TrackFormants()(ramp(10), FS)
-    next(chunks)
-    started = len(ifc_calls)
-
-    with PLAYBACK_GATE.playing():
-        thread, done = run_in_thread(lambda: next(chunks))
-        assert not done.wait(0.2)  # waiting for playback to end
-        assert len(ifc_calls) == started
-
-    assert done.wait(5)
-    thread.join()
-    assert len(ifc_calls) == started + 1
-
-
-def test_tracking_waits_before_the_first_chunk_too(
-    short_chunks: None, ifc_calls: list[dict]
-):
-    with PLAYBACK_GATE.playing():
-        thread, done = run_in_thread(lambda: next(TrackFormants()(ramp(10), FS)))
-        assert not done.wait(0.2)
-        assert ifc_calls == []
-
-    assert done.wait(5)
-    thread.join()
-    assert len(ifc_calls) == 1
+    assert measure.step_sec == 0.01
+    assert (
+        FormantMeasure(FormantOptions(FormantMethod.LPC, step=0.005)).step_sec == 0.005
+    )

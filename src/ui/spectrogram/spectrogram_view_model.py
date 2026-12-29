@@ -11,7 +11,8 @@ from core.spectrogram.entity.spectrogram import Spectrogram
 from core.spectrogram.entity.spectrogram_mmap import SpectrogramMmap
 from core.spectrogram.entity.spectrogram_type import SpectrogramType
 from core.time_series.entity.time_series import TimeSeries
-from core.track_formants.track_formants import TrackFormants
+from core.time_series.track_time_series import TrackTimeSeries
+from core.track_formants.formant_measure import FormantMeasure
 from core.transform_audio.prep_audio import PrepAudio
 from res.constants import (
     FORMANT_MIN_ORDER,
@@ -54,7 +55,7 @@ from ui.spectrogram.state.spectrogram_window_state import SpectrogramWindowState
 class SpectrogramViewModel(ViewModel):
     def __init__(
         self,
-        track_formants: TrackFormants,
+        track_time_series: TrackTimeSeries,
         prep_audio: PrepAudio,
         compute_spectrogram: ComputeSpectrogram,
         compute_spectrogram_mmap: ComputeSpectrogramMmap,
@@ -79,7 +80,7 @@ class SpectrogramViewModel(ViewModel):
 
         self.state_changed.connect(self.on_state_changed)
 
-        self.track_formants_use_case = track_formants
+        self.track_time_series_use_case = track_time_series
         self.prep_audio_use_case = prep_audio
         self.compute_sgram_use_case = compute_spectrogram
         self.compute_sgram_mmap_use_case = compute_spectrogram_mmap
@@ -329,8 +330,8 @@ class SpectrogramViewModel(ViewModel):
         # they take the raw audio rather than the spectrogram's prepped audio.
         raw = self.raw_audio_state
         window_start, _ = self._window_seconds()
-        task = self.track_formants_use_case(
-            raw.x, raw.fs, to_formant_options(settings), window_start
+        task = self.track_time_series_use_case(
+            raw.x, raw.fs, FormantMeasure(to_formant_options(settings)), window_start
         )
 
         generation = self._formant_generation

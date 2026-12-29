@@ -54,8 +54,8 @@ from core.time_series.list_time_series_files import ListTimeSeriesFiles
 from core.time_series.mask_voiceless_frames import MaskVoicelessFrames
 from core.time_series.preview_time_series_file import PreviewTimeSeriesFile
 from core.time_series.read_time_series_file import ReadTimeSeriesFile
+from core.time_series.track_time_series import TrackTimeSeries
 from core.time_series.write_time_series_csv import WriteTimeSeriesCsv
-from core.track_formants.track_formants import TrackFormants
 from core.track_formants.warm_up_formants import WarmUpFormantTracking
 from core.transform_audio.filter_audio import FilterAudio
 from core.transform_audio.prep_audio import PrepAudio
@@ -180,7 +180,7 @@ class ViewModelFactoryImpl(ViewModelFactory):
         use_case_factory = self.get_use_case_factory(None)
 
         return SpectrogramViewModel(
-            use_case_factory.provide(TrackFormants),
+            use_case_factory.provide(TrackTimeSeries),
             use_case_factory.provide(PrepAudio),
             use_case_factory.provide(ComputeSpectrogram),
             use_case_factory.provide(ComputeSpectrogramMmap),
