@@ -20,7 +20,7 @@ def test_every_column_of_a_voiceless_frame_is_blank(monkeypatch: pytest.MonkeyPa
         np.array([0.0, 0.1]),
         {"f0": np.array([100.0, 110]), "F1": np.array([500.0, 600])},
     )
-    options = TimeSeriesOptions(f0_min=75, f0_max=300, voicing_threshold=0.6)
+    options = TimeSeriesOptions({"f0_min": 75, "f0_max": 300}, voicing_threshold=0.6)
 
     masked = MaskVoicelessFrames().run_sync(series, np.zeros(100), 100, options)
 

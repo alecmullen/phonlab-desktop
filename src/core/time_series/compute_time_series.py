@@ -23,7 +23,8 @@ class ComputeTimeSeries(UseCase[TimeSeries]):
         options: TimeSeriesOptions | None = None,
     ) -> Generator[TimeSeries, None, None]:
         options = options or TimeSeriesOptions()
-        df = TIME_SERIES_FUNCTIONS[function](x, fs, options)
+        series_function = TIME_SERIES_FUNCTIONS[function]
+        df = series_function.run(x, fs, series_function.complete(options.settings))
         if options.voiced_only:
             columns = [str(c) for c in df.columns if c != "sec"]
             df = without_voiceless_frames(
@@ -32,6 +33,6 @@ class ComputeTimeSeries(UseCase[TimeSeries]):
                 fs,
                 options.voicing_threshold,
                 columns,
-                (options.f0_min, options.f0_max),
+                options.f0_range,
             )
         yield frame_to_time_series(df)

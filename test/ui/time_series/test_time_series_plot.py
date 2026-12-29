@@ -9,7 +9,7 @@ from pytestqt.qtbot import QtBot
 from support.view_models import make_time_series_view_model
 
 from ui.time_series.component.choose_columns_dialog import ChooseColumnsDialog
-from ui.time_series.component.f0_settings_dialog import F0SettingsDialog
+from ui.time_series.component.series_settings_dialog import SeriesSettingsDialog
 from ui.time_series.state.time_series_state import (
     TimeSeriesFileState,
     TimeSeriesSourceState,
@@ -123,14 +123,14 @@ def test_choosing_get_f0_starts_from_the_settings_in_use(
     qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
 ):
     plot = make_plot()
-    current = TimeSeriesSourceState("get_f0", f0_min=75)
+    current = TimeSeriesSourceState("get_f0", settings={"f0_min": 75})
     plot.show_state(TimeSeriesState(source=current))
     started_from = []
     chosen = []
     monkeypatch.setattr(
-        F0SettingsDialog,
+        SeriesSettingsDialog,
         "get_settings",
-        staticmethod(lambda source: started_from.append(source) or source),
+        staticmethod(lambda source, settings: started_from.append(source) or source),
     )
     monkeypatch.setattr(plot.view_model, "choose_source", chosen.append)
 
