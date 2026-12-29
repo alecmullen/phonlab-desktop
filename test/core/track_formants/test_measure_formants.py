@@ -5,12 +5,12 @@ import pandas as pd
 import pytest
 
 import core.track_formants.measure_formants as measure_formants_module
+from core.time_series.time_series_lock import TIME_SERIES_LOCK
 from core.track_formants.entity.formant_method import FormantMethod
 from core.track_formants.entity.formant_options import (
     FormantOptions,
     FormantSpeakerType,
 )
-from core.track_formants.formant_lock import FORMANT_LOCK
 from core.track_formants.measure_formants import measure_formants, with_chosen_order
 
 X = np.zeros(1000)
@@ -35,7 +35,7 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict]]:
         def call(
             x: np.ndarray, fs: int, **kwargs: object
         ) -> pd.DataFrame | tuple[pd.DataFrame, np.ndarray]:
-            recorded.append((name, {**kwargs, "locked": FORMANT_LOCK.locked()}))
+            recorded.append((name, {**kwargs, "locked": TIME_SERIES_LOCK.locked()}))
             return (frames(), np.zeros(1)) if returns_tuple else frames()
 
         return call

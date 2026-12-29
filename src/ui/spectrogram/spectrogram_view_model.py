@@ -10,7 +10,7 @@ from core.spectrogram.compute_sgram_mmap import ComputeSpectrogramMmap
 from core.spectrogram.entity.spectrogram import Spectrogram
 from core.spectrogram.entity.spectrogram_mmap import SpectrogramMmap
 from core.spectrogram.entity.spectrogram_type import SpectrogramType
-from core.track_formants.entity.formant_track import FormantTrack
+from core.time_series.entity.time_series import TimeSeries
 from core.track_formants.track_formants import TrackFormants
 from core.transform_audio.prep_audio import PrepAudio
 from res.constants import (
@@ -66,7 +66,7 @@ class SpectrogramViewModel(ViewModel):
         self.sgram_state = SpectrogramState()
         self.window_state = SpectrogramWindowState()
         self.formant_settings = FormantSettingsState()
-        self.formant_track = FormantTrack()
+        self.formant_track = TimeSeries()
         # Whether formants are being shown, and the settings to track them with
         # once the audio is prepped
         self.formants_shown = False
@@ -340,19 +340,18 @@ class SpectrogramViewModel(ViewModel):
         is_first_chunk = True
 
         @pyqtSlot(object)
-        def on_success(chunk: FormantTrack):
+        def on_success(chunk: TimeSeries):
             nonlocal is_first_chunk
             if generation != self._formant_generation:
                 return
             self.formant_track = self.formant_track.merged_with(chunk)
             if is_first_chunk:
                 is_first_chunk = False
-                if chunk.order > 0 and settings.order < FORMANT_MIN_ORDER:
+                order = int(chunk.attrs.get("order", 0))
+                if order > 0 and settings.order < FORMANT_MIN_ORDER:
                     self.state_changed.emit(
                         StatusMessageState(
-                            self.tr("Automatic LPC order chosen: {}").format(
-                                chunk.order
-                            )
+                            self.tr("Automatic LPC order chosen: {}").format(order)
                         )
                     )
             self.emit_formants()
@@ -387,12 +386,12 @@ class SpectrogramViewModel(ViewModel):
         if "formants" in self.job_managers:
             self.state_changed.emit(LoadProgressState(False))
         self.close_thread("formants")
-        self.formant_track = FormantTrack()
+        self.formant_track = TimeSeries()
         self.state_changed.emit(FormantTrackState())
 
     def emit_formants(self):
         """Emit the formants in the current window."""
-        visible = FormantTrack()
+        visible = TimeSeries()
         if self._window_size_seconds() <= MAX_SGRAM_LENGTH:
             start, end = self._window_seconds()
             visible = self.formant_track.between(start, end)

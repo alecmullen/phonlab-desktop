@@ -8,12 +8,12 @@ import pytest
 import core.track_formants.measure_formants as measure_formants_module
 import core.track_formants.track_formants as track_formants_module
 from core.play_audio.playback_gate import PLAYBACK_GATE
+from core.time_series.time_series_lock import TIME_SERIES_LOCK
 from core.track_formants.entity.formant_method import FormantMethod
 from core.track_formants.entity.formant_options import (
     FormantOptions,
     FormantSpeakerType,
 )
-from core.track_formants.formant_lock import FORMANT_LOCK
 from core.track_formants.track_formants import TrackFormants
 
 FS = 1000
@@ -38,7 +38,7 @@ def ifc_calls(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
     ) -> pd.DataFrame:
         calls.append(
             {"start": x[0] if len(x) else None, "fs": fs, "preemph": preemph,
-             "speaker": speaker, "locked": FORMANT_LOCK.locked()}
+             "speaker": speaker, "locked": TIME_SERIES_LOCK.locked()}
         )  # fmt: skip
         sec = np.arange(0.01, len(x) / fs - 0.02, 0.01)
         start = x[0] if len(x) else 0.0
@@ -68,10 +68,12 @@ def test_short_file_is_one_chunk_with_the_params(ifc_calls: list[dict]):
     assert ifc_calls == [
         {"start": 0.0, "fs": FS, "preemph": 0.9, "speaker": 2, "locked": True}
     ]
-    assert chunks[0].order == 0  # IFC has no LPC order
+    assert "order" not in chunks[0].attrs  # IFC has no LPC order
     np.testing.assert_allclose(chunks[0].sec[:3], [0.01, 0.02, 0.03])
-    np.testing.assert_allclose(chunks[0].formants[:2, 0], [10, 20])
-    np.testing.assert_allclose(chunks[0].formants[0], [10, 11, 12, 13])
+    np.testing.assert_allclose(chunks[0].columns["F1"][:2], [10, 20])
+    np.testing.assert_allclose(
+        [chunks[0].columns[f"F{n}"][0] for n in range(1, 5)], [10, 11, 12, 13]
+    )
 
 
 def test_chunks_cover_the_file_exactly_once(short_chunks: None, ifc_calls: list[dict]):
@@ -84,7 +86,7 @@ def test_chunks_cover_the_file_exactly_once(short_chunks: None, ifc_calls: list[
     np.testing.assert_allclose(np.diff(all_secs), 0.01, atol=1e-9)  # no gaps
     # frames sit at their true times, whichever chunk measured them
     for chunk in chunks:
-        np.testing.assert_allclose(chunk.formants[:, 0], chunk.sec * 1000, atol=1e-6)
+        np.testing.assert_allclose(chunk.columns["F1"], chunk.sec * 1000, atol=1e-6)
 
 
 def test_chunk_analyzes_a_second_of_overlap_each_side(
@@ -116,7 +118,7 @@ def test_priority_past_the_end_starts_at_the_last_chunk(
 def test_track_columns_are_f1_to_f4(ifc_calls: list[dict]):
     chunk = next(TrackFormants()(ramp(1), FS))
 
-    assert chunk.formants.shape[1] == 4
+    assert chunk.names == ["F1", "F2", "F3", "F4"]
 
 
 @pytest.fixture
@@ -153,8 +155,8 @@ def test_frames_offset_from_the_grid_are_each_kept_by_one_chunk(
     assert len(np.unique(sec)) == len(sec)  # no frame twice
     np.testing.assert_allclose(np.diff(np.sort(sec)), 0.01, atol=1e-9)  # no gaps
     for chunk in chunks:
-        np.testing.assert_allclose(chunk.formants[:, 0], chunk.sec * 1000, atol=1e-6)
-        assert chunk.formants.shape[1] == 4  # F5 is dropped
+        np.testing.assert_allclose(chunk.columns["F1"], chunk.sec * 1000, atol=1e-6)
+        assert chunk.names == ["F1", "F2", "F3", "F4"]  # F5 is dropped
 
 
 def test_automatic_order_is_chosen_once_from_the_first_chunk(
@@ -181,7 +183,7 @@ def test_chunks_carry_the_lpc_order_used(short_chunks: None, lpc_calls: list[dic
         TrackFormants()(ramp(7), FS, FormantOptions(FormantMethod.LPC, order=12))
     )
 
-    assert [c.order for c in chunks] == [12, 12, 12]
+    assert [c.attrs["order"] for c in chunks] == [12, 12, 12]
 
 
 def run_in_thread(

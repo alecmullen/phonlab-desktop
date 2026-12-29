@@ -65,12 +65,14 @@ QToolBar QToolButton[viewToggle="true"]:checked {
 }
 QToolBar QToolButton[viewToggle="true"]:disabled { color: $text_disabled; }
 QToolBar QToolButton[viewToggle="true"][popupMode="1"] { padding-right: 18px; }
+QToolBar QToolButton[viewToggle="true"]::menu-button {
+    border-left: 1px solid palette(dark);
+    width: 14px;
+}
+QToolBar QToolButton[viewToggle="true"]::menu-arrow { width: 7px; height: 7px; }
+QToolBar QToolButton[popupMode="1"] { padding-right: 18px; }
 QToolBar QToolButton::menu-button {
     border-left: 1px solid palette(dark);
     width: 16px;
-}
-QToolBar QToolButton::menu-arrow {
-    width: 12px;
-    height: 12px;
 }
 """)
