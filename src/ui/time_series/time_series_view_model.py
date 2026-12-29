@@ -3,17 +3,18 @@ from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
-from PyQt6.QtCore import pyqtSlot
 
-from core.time_series.compute_time_series import ComputeTimeSeries
 from core.time_series.entity.time_series import TimeSeries
 from core.time_series.entity.time_series_file import TimeSeriesFile
+from core.time_series.function_measure import FunctionMeasure
 from core.time_series.list_time_series_files import ListTimeSeriesFiles
 from core.time_series.mask_voiceless_frames import MaskVoicelessFrames
 from core.time_series.read_time_series_file import ReadTimeSeriesFile
 from core.time_series.time_series_functions import TIME_SERIES_FUNCTIONS
+from core.time_series.track_time_series import TrackTimeSeries
 from core.time_series.write_time_series_csv import WriteTimeSeriesCsv
 from ui.base.view_model import ViewModel
+from ui.common.series_tracker import SeriesTracker
 from ui.time_series.state.time_series_state import (
     SeriesSettingState,
     TimeSeriesExported,
@@ -37,20 +38,24 @@ class TimeSeriesViewModel(ViewModel):
 
     def __init__(
         self,
-        compute_time_series: ComputeTimeSeries,
+        track_time_series: TrackTimeSeries,
         write_time_series_csv: WriteTimeSeriesCsv,
         read_time_series_file: ReadTimeSeriesFile,
         mask_voiceless_frames: MaskVoicelessFrames,
         list_time_series_files: ListTimeSeriesFiles,
     ):
         super().__init__()
-        self.compute_time_series_use_case = compute_time_series
+        self.track_time_series_use_case = track_time_series
         self.write_time_series_csv_use_case = write_time_series_csv
         self.read_time_series_file_use_case = read_time_series_file
         self.mask_voiceless_frames_use_case = mask_voiceless_frames
         self.list_time_series_files_use_case = list_time_series_files
         self.state = TimeSeriesState()
         self.series = TimeSeries()
+        # Data measured in the background, a chunk at a time
+        self.tracker = SeriesTracker(self, COMPUTE_KEY)
+        # Where the window starts (s): the data there is measured first
+        self.window_start = 0.0
         self.shown: list[str] = []
         self.x: np.ndarray | None = None
         self.fs = 0
@@ -148,16 +153,18 @@ class TimeSeriesViewModel(ViewModel):
                 return
             # every setting, in order and within its limits
             source = replace(source, settings=function.complete(source.settings))
+        self.tracker.stop()  # data measured for the source before is no use
         self._emit(TimeSeriesState(source=source, is_loading=True))
         if source.is_file:
             self._read(source)
             return
         if self.x is None:
             return  # measured once the audio comes (set_audio)
-        task = self.compute_time_series_use_case(
-            source.name, self.x, self.fs, to_time_series_options(source)
+        measure = FunctionMeasure(source.name, to_time_series_options(source))
+        task = self.track_time_series_use_case(
+            self.x, self.fs, measure, self.window_start
         )
-        self._launch(source, task)
+        self._track(source, task)
 
     def _read(self, source: TimeSeriesSourceState):
         """Read a file's data, as the project reads its kind of file, and find its
@@ -177,25 +184,33 @@ class TimeSeriesViewModel(ViewModel):
             task = self.mask_voiceless_frames_use_case(
                 series, self.x, self.fs, to_time_series_options(source)
             )
-            self._launch(source, task)
+            self._track(source, task)
         # else masked once the audio comes (set_audio)
 
-    def _launch(
+    def _track(
         self, source: TimeSeriesSourceState, task: Generator[TimeSeries, None, None]
     ):
-        """Get the source's data in the background"""
+        """Get the source's data in the background, showing each chunk as it
+        comes"""
 
-        @pyqtSlot(object)
-        def on_success(series: TimeSeries):
-            self._set_series(source, series)
+        def on_chunk(chunk: TimeSeries, is_first: bool):
+            self._set_series(source, self.tracker.series, is_loading=True)
 
-        @pyqtSlot(object)
+        def on_finished():
+            if source == self.state.source and self.state.is_loading:
+                self._emit(replace(self.state, is_loading=False))
+
         def on_error(error: Exception):
             self._emit(TimeSeriesState(source=source, error=str(error)))
 
-        self.launch_task(COMPUTE_KEY, task, on_success, on_error, replace_pending=True)
+        self.tracker.start(task, on_chunk, on_finished, on_error)
 
-    def _set_series(self, source: TimeSeriesSourceState, series: TimeSeries):
+    def _set_series(
+        self,
+        source: TimeSeriesSourceState,
+        series: TimeSeries,
+        is_loading: bool = False,
+    ):
         if source != self.state.source:
             return  # another source was chosen meanwhile
         self.series = series
@@ -212,7 +227,8 @@ class TimeSeriesViewModel(ViewModel):
                 else series.names[:1]
             )
             self.shown = [name for name in defaults if name in series.columns]
-        self._emit(to_time_series_state(source, series, self.shown))
+        state = to_time_series_state(source, series, self.shown)
+        self._emit(replace(state, is_loading=is_loading))
         if self.user_chose:
             self.user_chose = False
             self.state_changed.emit(TimeSeriesSourceChosen())
@@ -229,10 +245,11 @@ class TimeSeriesViewModel(ViewModel):
     def set_columns(self, names: list[str]):
         """Show the columns `names`, in the source's order"""
         source = self.state.source
-        if source is None or self.state.is_loading:
+        if source is None or not self.state.available:
             return
         self.shown = [name for name in self.series.names if name in names]
-        self._emit(to_time_series_state(source, self.series, self.shown))
+        state = to_time_series_state(source, self.series, self.shown)
+        self._emit(replace(state, is_loading=self.state.is_loading))
         self.state_changed.emit(TimeSeriesSourceChosen())
 
     def set_recording(
@@ -257,10 +274,14 @@ class TimeSeriesViewModel(ViewModel):
         folder = self.export_folders.get(kind) or str(audio.parent)
         return str(Path(folder, audio.stem + ".csv"))
 
+    def set_window_start(self, sec: float):
+        """The window now starts at `sec`: data measured from now on starts there"""
+        self.window_start = sec
+
     def export_csv(self, path: str):
-        """Write every column of the data to `path`"""
+        """Write every column of the data to `path`, once it is all measured"""
         source = self.state.source
-        if source is None:
+        if source is None or self.state.is_loading:
             return
         self.write_time_series_csv_use_case(self.series, path)
         folder = str(Path(path).parent)
@@ -269,8 +290,6 @@ class TimeSeriesViewModel(ViewModel):
 
     def status_text(self, t: float) -> str:
         """The value of each column shown at time `t`, for the status bar"""
-        if self.state.is_loading:
-            return ""
         values = self.series.values_at(t)
         if values is None:
             return ""

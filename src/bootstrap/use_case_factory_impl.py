@@ -51,7 +51,6 @@ from core.settings.save_tier_layout import SaveTierLayout
 from core.settings.time_series_plan import LoadTimeSeriesPlan, SaveTimeSeriesPlan
 from core.spectrogram.compute_sgram import ComputeSpectrogram
 from core.spectrogram.compute_sgram_mmap import ComputeSpectrogramMmap
-from core.time_series.compute_time_series import ComputeTimeSeries
 from core.time_series.list_time_series_files import ListTimeSeriesFiles
 from core.time_series.mask_voiceless_frames import MaskVoicelessFrames
 from core.time_series.preview_time_series_file import PreviewTimeSeriesFile
@@ -73,7 +72,6 @@ class UseCaseFactory:
         self.filter_audio = FilterAudio()
         self.save_audio = SaveAudio()
         self.track_time_series = TrackTimeSeries()
-        self.compute_time_series = ComputeTimeSeries()
         self.write_time_series_csv = WriteTimeSeriesCsv()
         self.read_time_series_file = ReadTimeSeriesFile()
         self.mask_voiceless_frames = MaskVoicelessFrames()
@@ -159,8 +157,6 @@ class UseCaseFactory:
             use_case = self.save_audio
         if use_case_type is TrackTimeSeries:
             use_case = self.track_time_series
-        if use_case_type is ComputeTimeSeries:
-            use_case = self.compute_time_series
         if use_case_type is WriteTimeSeriesCsv:
             use_case = self.write_time_series_csv
         if use_case_type is ReadTimeSeriesFile:

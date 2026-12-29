@@ -44,8 +44,8 @@ class FakeMeasure(SeriesMeasure):
     def attrs(self) -> dict[str, float]:
         return {"prepared": float(self.is_prepared)}
 
-    def prepare(self, x: np.ndarray, fs: int) -> "FakeMeasure":
-        self.prepared_from.append(float(x[0]))
+    def prepare(self, x: np.ndarray, fs: int, first: np.ndarray) -> "FakeMeasure":
+        self.prepared_from.append(float(first[0]))
         self.is_prepared = True
         return self
 
