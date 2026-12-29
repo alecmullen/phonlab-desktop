@@ -206,15 +206,6 @@ class TimeSeriesViewModel(ViewModel):
         self.user_chose = True
         self._compute(replace(source, voiced_only=voiced_only))
 
-    def set_columns(self, names: list[str]):
-        """Show the columns `names`, in the source's order"""
-        source = self.state.source
-        if source is None or self.state.is_loading:
-            return
-        self.shown = [name for name in self.series.names if name in names]
-        self._emit(to_time_series_state(source, self.series, self.shown))
-        self.state_changed.emit(TimeSeriesSourceChosen())
-
     def set_recording(
         self,
         audio_path: str | None,
