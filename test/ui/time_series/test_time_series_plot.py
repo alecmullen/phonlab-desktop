@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import numpy as np
 import pyqtgraph as pg
 import pytest
@@ -9,6 +11,7 @@ from support.view_models import make_time_series_view_model
 from ui.time_series.component.choose_columns_dialog import ChooseColumnsDialog
 from ui.time_series.component.f0_settings_dialog import F0SettingsDialog
 from ui.time_series.state.time_series_state import (
+    TimeSeriesFileState,
     TimeSeriesSourceState,
     TimeSeriesState,
     TraceState,
@@ -56,8 +59,15 @@ def test_the_pane_says_while_it_is_computing(qtbot: QtBot):
     assert "Computing phon.get_f0" in plot.center_label.text
 
 
-def test_the_source_menu_offers_get_f0_and_multichannel_to_come(qtbot: QtBot):
+def test_the_source_menu_offers_get_f0_files_and_multichannel_to_come(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+):
     plot = make_plot()
+    monkeypatch.setattr(
+        plot.view_model,
+        "data_files",
+        lambda: [TimeSeriesFileState("f0_txt", "/p/s1_f0.txt")],
+    )
     plot.show_state(F0_STATE)
 
     plot._fill_source_menu(plot.source_menu)
@@ -65,10 +75,34 @@ def test_the_source_menu_offers_get_f0_and_multichannel_to_come(qtbot: QtBot):
     actions = [a for a in plot.source_menu.actions() if not a.isSeparator()]
     assert [a.text() for a in actions] == [
         "phon.get_f0…",
+        "f0_txt: s1_f0.txt",
+        "From file…",
         "Multichannel data (coming later)",
     ]
-    assert actions[0].isChecked()
-    assert not actions[1].isEnabled()
+    assert [a.isChecked() for a in actions[:2]] == [True, False]
+    assert not actions[3].isEnabled()
+
+    actions[1].trigger()
+
+    assert plot.view_model.state.source == TimeSeriesSourceState(
+        "f0_txt", "/p/s1_f0.txt"
+    )
+
+
+def test_from_file_reads_the_file_chosen(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    path = tmp_path / "track.csv"
+    path.write_text("time,pitch\n0.0,100\n0.1,110\n")
+    plot = make_plot()
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: (str(path), ""))
+
+    plot.open_file()
+
+    assert plot.view_model.state.source == TimeSeriesSourceState("", str(path))
+    [curve] = plot.trace_curves
+    _, y = curve.getData()
+    assert y is not None and y.tolist() == [100.0, 110.0]
 
 
 def test_the_pane_menu_has_its_own_items_and_none_of_pyqtgraphs(qtbot: QtBot):

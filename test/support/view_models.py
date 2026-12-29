@@ -68,7 +68,10 @@ from core.settings.save_tier_layout import SaveTierLayout
 from core.spectrogram.compute_sgram import ComputeSpectrogram
 from core.spectrogram.compute_sgram_mmap import ComputeSpectrogramMmap
 from core.time_series.compute_time_series import ComputeTimeSeries
+from core.time_series.list_time_series_files import ListTimeSeriesFiles
+from core.time_series.mask_voiceless_frames import MaskVoicelessFrames
 from core.time_series.preview_time_series_file import PreviewTimeSeriesFile
+from core.time_series.read_time_series_file import ReadTimeSeriesFile
 from core.time_series.write_time_series_csv import WriteTimeSeriesCsv
 from core.track_formants.track_formants import TrackFormants
 from core.track_formants.warm_up_formants import WarmUpFormantTracking
@@ -148,7 +151,7 @@ class StubViewModelFactory(ViewModelFactory):
         elif view_model_type is SpectralSliceViewModel:
             view_model = SpectralSliceViewModel(make_spectrogram_view_model())
         elif view_model_type is TimeSeriesViewModel:
-            view_model = make_time_series_view_model()
+            view_model = make_time_series_view_model()  # in no project
         else:
             raise TypeError(f"No stub provided for {view_model_type!s}")
         return cast(T, view_model)
@@ -305,10 +308,14 @@ def make_word_import_view_model(
 def make_time_series_view_model(
     compute_time_series: ComputeTimeSeries | None = None,
     write_time_series_csv: WriteTimeSeriesCsv | None = None,
+    repository: SeedableAnnotationRepository | None = None,
 ) -> TimeSeriesViewModel:
     return TimeSeriesViewModel(
         compute_time_series or ComputeTimeSeries(),
         write_time_series_csv or WriteTimeSeriesCsv(),
+        ReadTimeSeriesFile(),
+        MaskVoicelessFrames(),
+        ListTimeSeriesFiles(repository or SeedableAnnotationRepository()),
     )
 
 
