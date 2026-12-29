@@ -14,6 +14,7 @@ from core.settings.load_display_plan import LoadDisplayPlan
 from core.settings.load_tier_layout import LoadTierLayout
 from core.settings.save_display_plan import SaveDisplayPlan
 from core.settings.save_tier_layout import SaveTierLayout
+from core.settings.time_series_plan import LoadTimeSeriesPlan, SaveTimeSeriesPlan
 from core.track_formants.warm_up_formants import WarmUpFormantTracking
 from ui.document.state.plot_layout_state import PlotType
 from ui.main.main_view_model import MainViewModel
@@ -22,6 +23,7 @@ from ui.main.state.project_import_state import ImportStageState, ProjectImportSt
 from ui.time_series.state.time_series_state import (
     TimeSeriesPlanEntry,
     TimeSeriesSourceState,
+    to_plan_dict,
 )
 
 
@@ -449,3 +451,49 @@ def test_the_time_series_plan_is_kept_only_in_a_project():
 
     view_model.set_dir_path("/another/dir")
     assert view_model.time_series_plan == ()
+
+
+def test_opening_a_project_starts_from_its_saved_time_series_plan(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(settings, "display_plan", ["waveform"])
+    load = mock_use_case(LoadTimeSeriesPlan)
+    load.return_value = [{"kind": "function", "name": "get_f0", "columns": ["f0"]}, {}]
+    view_model = make_main_view_model(load_time_series_plan=load)
+
+    view_model.set_dir_path("/some/dir")
+
+    assert view_model.time_series_plan == (
+        TimeSeriesPlanEntry(TimeSeriesSourceState("get_f0"), False, ("f0",)),
+        None,
+    )
+    # with no display plan saved, a pane is shown for the data
+    assert view_model.display_plan == (PlotType.WAVEFORM, PlotType.TIME_SERIES)
+
+
+def test_a_saved_display_plan_without_panes_is_kept(monkeypatch: pytest.MonkeyPatch):
+    load_plan = mock_use_case(LoadDisplayPlan)
+    load_plan.return_value = ["waveform"]
+    load = mock_use_case(LoadTimeSeriesPlan)
+    load.return_value = [{"kind": "file", "name": "pitch"}]
+    view_model = make_main_view_model(
+        load_display_plan=load_plan, load_time_series_plan=load
+    )
+
+    view_model.set_dir_path("/some/dir")
+
+    assert view_model.display_plan == (PlotType.WAVEFORM,)
+
+
+def test_saving_the_window_layout_saves_the_time_series_plan():
+    save = mock_use_case(SaveTimeSeriesPlan)
+    view_model = make_main_view_model(save_time_series_plan=save)
+    view_model.set_dir_path("/some/dir")
+    view_model.set_time_series_plan((None, PLAN[0]))
+
+    view_model.save_window_layout()
+
+    assert save.call_args.args == (
+        [{}, to_plan_dict(PLAN[0])],
+        "/some/dir",
+    )
