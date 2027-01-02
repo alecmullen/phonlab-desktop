@@ -926,7 +926,8 @@ class DocumentViewModel(ViewModel):
 
     def save_audio(
         self, channels_idx: list[int], path: str, target_fs: int, scale: bool
-    ):
+    ) -> int:
+        """Save the channels; returns how many samples were clipped"""
         channels = [
             to_audio_signal(self.audio_state.channels[idx])
             for idx in channels_idx
@@ -935,7 +936,7 @@ class DocumentViewModel(ViewModel):
 
         if not channels:
             raise RuntimeError("Cannot save audio that is not loaded")
-        self.save_audio_use_case(path, channels, target_fs, scale)
+        return self.save_audio_use_case(path, channels, target_fs, scale)
 
     def trigger_add_tiers(self):
         self.annotation_view_model.trigger_add_tiers_dialog()

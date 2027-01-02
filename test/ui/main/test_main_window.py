@@ -86,7 +86,9 @@ def disable_zero_crossing_snapping(monkeypatch: pytest.MonkeyPatch):
 
 @pytest.fixture
 def save_audio() -> SaveAudio:
-    return mock_use_case(SaveAudio)
+    save_audio = mock_use_case(SaveAudio)
+    save_audio.return_value = 0  # samples clipped
+    return save_audio
 
 
 @pytest.fixture
@@ -1414,6 +1416,36 @@ def test_save_audio_invokes_save_use_case_with_selected_options(
         8000,
         True,
     )
+
+
+@pytest.mark.parametrize("clipped", [0, 12])
+def test_save_audio_warns_only_if_samples_were_clipped(
+    main_window: MainWindow,
+    save_audio: SaveAudio,
+    monkeypatch: pytest.MonkeyPatch,
+    clipped: int,
+):
+    doc = add_document(main_window, "myfile.wav")
+    load_signal(doc, np.arange(5000), fs=1000)
+    monkeypatch.setattr(
+        main_window_module.SaveAudioDialog,
+        "get_options",
+        staticmethod(
+            lambda doc, name, parent=None: SaveOptions("/tmp/out.wav", 8000, True, [0])
+        ),
+    )
+    save_audio.return_value = clipped
+    warnings = []
+    monkeypatch.setattr(
+        main_window_module.QMessageBox,
+        "warning",
+        staticmethod(lambda parent, title, text: warnings.append(text)),
+    )
+
+    main_window.save_audio()
+
+    assert len(warnings) == (1 if clipped else 0)
+    assert all("clipped: 12" in text for text in warnings)
 
 
 def test_save_audio_does_nothing_without_a_current_document(
