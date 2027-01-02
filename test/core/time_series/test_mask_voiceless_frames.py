@@ -27,4 +27,4 @@ def test_every_column_of_a_voiceless_frame_is_blank(monkeypatch: pytest.MonkeyPa
     assert masked.sec.tolist() == [0.0, 0.1]
     assert masked.columns["f0"][0] == 100.0 and np.isnan(masked.columns["f0"][1])
     assert np.isnan(masked.columns["F1"][1])
-    assert calls == [{"f0_range": [75, 300], "threshold": 0.6}]
+    assert calls == [{"f0_range": [75, 300], "threshold": 0.6, "scale": True}]

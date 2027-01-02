@@ -114,6 +114,21 @@ def test_invoke_writes_prepped_audio_to_a_real_file(
     np.testing.assert_allclose(written_x, prepped_x, atol=1e-4)
 
 
+@pytest.mark.parametrize("peak, clipped", [(0.9, 0), (1.5, 2)])
+def test_samples_beyond_full_scale_are_clipped_and_counted(
+    tmp_path: Path, peak: float, clipped: int
+):
+    path = tmp_path / "out.wav"
+    x = np.zeros(1000)
+    x[100], x[500] = peak, -peak
+
+    count = SaveAudio()(str(path), [AudioSignal(x, 8000)], target_fs=8000, scale=False)
+
+    assert count == clipped
+    written, _ = sf.read(str(path))
+    assert np.max(np.abs(written)) == pytest.approx(min(peak, 1.0), abs=1e-3)
+
+
 # --------------------------- stereo (two channels) ---------------------------
 
 

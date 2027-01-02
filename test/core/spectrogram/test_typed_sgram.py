@@ -1,9 +1,8 @@
 import numpy as np
 import phonlab as phon
 import pytest
-from phonlab.acoustic.sgram_ import _typed_sgram
+from phonlab.acoustic.sgram_ import typed_sgram
 
-import core.spectrogram.typed_sgram as typed_sgram_module
 from core.spectrogram.entity.spectrogram_type import SpectrogramType
 from core.spectrogram.typed_sgram import compute_typed_sgram
 from res.constants import CEPSTRAL_SEGMENT_SEC
@@ -64,16 +63,13 @@ def test_cepstral_pieces_join_without_a_seam(speech: np.ndarray):
         speech, FS, SpectrogramType.CEPSTRAL, 0.04, 0.004, ORDER
     )
 
-    t_whole, f_whole, sxx_whole, _, _ = _typed_sgram(
-        speech, FS, "cepstral", 0.04, 0.004
+    t_whole, f_whole, sxx_whole, _, _ = typed_sgram(
+        speech, FS, "cepstral", 0.04, 0.004, prep_scale=None
     )
     rows = np.linspace(0, len(f_whole) - 1, len(f)).round().astype(int)
     np.testing.assert_allclose(t, t_whole, atol=1e-9)
     np.testing.assert_array_equal(f, f_whole[rows])
-    expected = sxx_whole[rows] + 20 * np.log10(
-        np.max(np.abs(speech)) / typed_sgram_module.DEFAULT_PEAK
-    )
-    np.testing.assert_allclose(sxx, expected, atol=1e-6)
+    np.testing.assert_allclose(sxx, sxx_whole[rows], atol=1e-6)
 
 
 @pytest.mark.parametrize("sgram_type", [SpectrogramType.CEPSTRAL, SpectrogramType.LPC])
@@ -87,14 +83,6 @@ def test_level_does_not_depend_on_the_loudness_of_the_audio_analyzed(
     soft = compute_typed_sgram(speech[:FS] / 2, FS, sgram_type, 0.03, 0.004, ORDER)[2]
 
     np.testing.assert_allclose(loud - soft, 20 * np.log10(2), atol=1e-6)
-
-
-def test_digital_silence_is_not_rescaled():
-    sxx = np.zeros((2, 2))
-
-    result = typed_sgram_module._restore_level(sxx, np.zeros(10))
-
-    np.testing.assert_array_equal(result, sxx)
 
 
 def test_cepstral_of_no_audio_is_an_error():
@@ -138,7 +126,7 @@ def test_multitaper_takes_the_time_bandwidth_product(speech: np.ndarray):
     wide = compute_typed_sgram(
         x, FS, SpectrogramType.MULTITAPER, 0.02, 0.004, ORDER, nw=6
     )
-    expected = _typed_sgram(x, FS, "multitaper", 0.02, 0.004, order=ORDER, NW=6)
+    expected = typed_sgram(x, FS, "multitaper", 0.02, 0.004, order=ORDER, NW=6)
 
     assert not np.allclose(narrow[2], wide[2])
     np.testing.assert_array_equal(wide[2], expected[2])
@@ -214,3 +202,17 @@ def test_the_lpc_order_is_ignored_by_the_other_types(speech: np.ndarray):
     np.testing.assert_array_equal(
         compute_typed_sgram(*args)[2], compute_typed_sgram(*args, lpc_order=20)[2]
     )
+
+
+@pytest.mark.parametrize("sgram_type", [SpectrogramType.CEPSTRAL, SpectrogramType.LPC])
+def test_levels_follow_the_level_of_the_audio(
+    speech: np.ndarray, sgram_type: SpectrogramType
+):
+    """phonlab's own scaling would give both the same level"""
+    x = speech[:FS]
+    args = (FS, sgram_type, 0.04, 0.004, ORDER)
+
+    _, _, sxx = compute_typed_sgram(x, *args, lpc_order=10)
+    _, _, quieter = compute_typed_sgram(x / 10, *args, lpc_order=10)
+
+    assert np.median(sxx - quieter) == pytest.approx(20, abs=0.5)

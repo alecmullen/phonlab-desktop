@@ -15,7 +15,8 @@ ORDER_METHODS = (FormantMethod.LPC, FormantMethod.RLPC, FormantMethod.TVLP)
 
 
 def measure_formants(x: np.ndarray, fs: int, options: FormantOptions) -> pd.DataFrame:
-    """Track the formants of raw audio `x` with the chosen method, every 10 ms.
+    """Track the formants of audio `x`, part of a recording scaled as a whole
+    (SeriesMeasure.prep_audio), with the chosen method.
     The result has a `sec` column (the time of each frame, from the start of `x`)
     and the columns F1-F4 in Hz. Every method does its own resampling and
     preemphasis."""
@@ -24,7 +25,7 @@ def measure_formants(x: np.ndarray, fs: int, options: FormantOptions) -> pd.Data
     df = _track(x, fs, options).reindex(columns=["sec", *FORMANT_COLUMNS])
     if options.voiced_only:
         df = without_voiceless_frames(
-            df, x, fs, options.voicing_threshold, FORMANT_COLUMNS
+            df, x, fs, options.voicing_threshold, FORMANT_COLUMNS, scale=None
         )
     return df[["sec", *FORMANT_COLUMNS]]
 
@@ -46,6 +47,7 @@ def _track(x: np.ndarray, fs: int, options: FormantOptions) -> pd.DataFrame:
                     order=options.order,
                     step=step,
                     length=length,
+                    scale=None,
                 )
             case FormantMethod.RLPC:
                 df, _ = phon.RLPC_formants(
@@ -56,6 +58,8 @@ def _track(x: np.ndarray, fs: int, options: FormantOptions) -> pd.DataFrame:
                     order=options.order,
                     step=step,
                     length=length,
+                    scale=None,
+                    fix_polarity=False,
                 )
                 return df
             case FormantMethod.TVLP:
@@ -68,6 +72,8 @@ def _track(x: np.ndarray, fs: int, options: FormantOptions) -> pd.DataFrame:
                     f0median=options.median_f0,
                     step=step,
                     length=length,
+                    scale=None,
+                    fix_polarity=False,
                 )
             case FormantMethod.DPPT:
                 return phon.DPPT_formants(
@@ -89,9 +95,9 @@ def with_chosen_order(
 
     # the audio as the method would prepare it
     if options.method == FormantMethod.LPC:
-        target_fs, fix_polarity = FORMANT_LPC_SAMPLE_RATE, False
+        target_fs = FORMANT_LPC_SAMPLE_RATE
     else:
-        target_fs, fix_polarity = options.top_frequency * 2, True
+        target_fs = options.top_frequency * 2
     # LPC_formants and RLPC_formants choose with their frame length; TVLP's
     # frames are longer than choose_order() is meant for, so it uses the default
     frame_args = () if options.method == FormantMethod.TVLP else (options.length,)
@@ -101,8 +107,7 @@ def with_chosen_order(
             fs,
             target_fs=target_fs,
             preemph=options.preemphasis,
-            scale=True,
-            fix_polarity=fix_polarity,
+            scale=None,
         )
-        order, _ = phon.choose_order(prepped, prepped_fs, *frame_args)
+        order = phon.choose_order(prepped, prepped_fs, *frame_args)
     return replace(options, order=int(order))

@@ -456,7 +456,7 @@ wheels = [
 
 [[package]]
 name = "phonlab"
-version = "0.2.0"
+version = "0.3.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "colorednoise" },
@@ -470,9 +470,9 @@ dependencies = [
     { name = "scipy" },
     { name = "srt" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/42/1d/1bcdd1f06f02f46d50dd5bb75fb4fde28874ff0ca3137c94901e6458e452/phonlab-0.2.0.tar.gz", hash = "sha256:42753393d9acf9ad9ecf263fdbc55b4e4400c251c91e5fbf74b18e3456983e1a", size = 6328661, upload-time = "2026-11-10T21:24:23.983Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/72/ad/a5c3e00e305d9b12afefaa770c4be4d3e6f76cd2f6159e101eb2f0d49277/phonlab-0.3.1.tar.gz", hash = "sha256:9429db84114d8b66e63941592b3e0599809593e7fb644fad369982cea7bdfc86", size = 6360205, upload-time = "2026-12-30T18:56:10.231Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/31/98/056aba04254a93b841b26c12d7b03c054a43497acaff85021a7ade8abb5a/phonlab-0.2.0-py3-none-any.whl", hash = "sha256:211b48bfaab9a9150e10993661b222de5b473d3cffe6685f9cd1a87e75143868", size = 6294934, upload-time = "2026-11-10T21:24:22.22Z" },
+    { url = "https://files.pythonhosted.org/packages/a1/81/9595a15f041ba769bb38cb7dbf1cace028914b52fc14bc69db58fcd571c4/phonlab-0.3.1-py3-none-any.whl", hash = "sha256:837a43314a96c73a2ac32ca0d345e8aaeaff1de679e6d328d15da6ab750630e2", size = 6318177, upload-time = "2026-12-30T18:56:08.562Z" },
 ]
 
 [[package]]
@@ -513,7 +513,7 @@ requires-dist = [
     { name = "librosa", specifier = "==0.11" },
     { name = "numba", specifier = ">=0.67.0" },
     { name = "numpy", specifier = "==2.4" },
-    { name = "phonlab", specifier = "==0.2.0" },
+    { name = "phonlab", specifier = "==0.3.1" },
     { name = "platformdirs", specifier = ">=4.11.11" },
     { name = "pyqt6", specifier = "==6.11" },
     { name = "pyqt6-sip", specifier = "==13.12" },

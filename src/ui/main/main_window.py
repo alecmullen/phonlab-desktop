@@ -1397,7 +1397,7 @@ class MainWindow(QMainWindow):
         if options is None:
             return
         try:
-            doc.view_model.save_audio(
+            clipped = doc.view_model.save_audio(
                 options.channels, options.path, options.target_fs, options.scale
             )
         except RuntimeError as err:
@@ -1405,6 +1405,16 @@ class MainWindow(QMainWindow):
                 self,
                 self.tr("Save Audio"),
                 self.tr("Could not save the file:\n{}").format(err),
+            )
+            return
+        if clipped:
+            QMessageBox.warning(
+                self,
+                self.tr("Save Audio"),
+                self.tr(
+                    "The file was saved, but the loudest samples were beyond what a "
+                    "WAV file can hold, and were clipped.\n\nSamples clipped: {}"
+                ).format(clipped),
             )
 
     @pyqtSlot()
