@@ -12,7 +12,7 @@ from pytestqt.qtbot import QtBot
 from core.load_audio.entity.audio_signal import AudioSignal
 from core.transform_audio.entity.filter_spec import FilterType
 from core.transform_audio.filter_audio import FilterSpec
-from res.constants import DOUBLE_CLICK_INTERVAL_MS
+from res.constants import DOUBLE_CLICK_INTERVAL_MS, MAX_MIN_ANNOTATION_SHARE
 from ui.annotation.annotation_plot import AnnotationPlot
 from ui.annotation.component.add_tiers_dialog import AddTiersDialog
 from ui.annotation.state.add_tiers_state import AddTiersAction
@@ -1974,3 +1974,25 @@ def test_a_mouse_move_reaches_each_plot_once(
     all_plots_view.on_mouse_moved(QPointF(300, 100))
 
     assert sorted(calls) == [0, 1, 2]
+
+
+def test_row_heights_give_an_annotation_its_minimum_height(loaded_view: DocumentView):
+    loaded_view.update_plot_layout(
+        PlotLayoutState((PlotType.WAVEFORM, PlotType.ANNOTATION))
+    )
+    annotation_plot = loaded_view.document_plots[-1]
+    weights = loaded_view.row_weights
+
+    annotation_plot.min_height = 0
+    proportional = loaded_view.row_heights(200)
+    assert proportional[1] == 200 * weights[1] / sum(weights)
+
+    annotation_plot.min_height = int(proportional[1]) + 20
+    heights = loaded_view.row_heights(200)
+    assert heights[1] == annotation_plot.min_height
+    assert sum(heights) == pytest.approx(200)
+
+    annotation_plot.min_height = 1000
+    assert loaded_view.row_heights(200)[1] == pytest.approx(
+        200 * MAX_MIN_ANNOTATION_SHARE
+    )

@@ -21,7 +21,12 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from res.constants import DOUBLE_CLICK_INTERVAL_MS, PLOT_ROW_SPACING, PLOT_ROW_WEIGHT
+from res.constants import (
+    DOUBLE_CLICK_INTERVAL_MS,
+    MAX_MIN_ANNOTATION_SHARE,
+    PLOT_ROW_SPACING,
+    PLOT_ROW_WEIGHT,
+)
 from ui.annotation.annotation_plot import AnnotationPlot
 from ui.annotation.component.add_tiers_dialog import AddTiersDialog
 from ui.annotation.state.add_tiers_state import AddTiersAction
@@ -274,12 +279,26 @@ class DocumentView(QWidget):
         if available <= 0:
             return
 
-        total_weight = sum(self.row_weights)
-        for row_index, weight in enumerate(self.row_weights):
-            height = available * weight / total_weight
+        heights = self.row_heights(available)
+        for row_index, height in enumerate(heights):
             if row_index == len(self.row_weights) - 1:
                 height += axis_height
             layout.setRowFixedHeight(row_index, height)
+
+    def row_heights(self, available: float) -> list[float]:
+        """`available` shared among the rows by weight, except that an annotation
+        gets at least its minimum height, up to a limit, at the others' expense"""
+        total_weight = sum(self.row_weights)
+        heights = [available * weight / total_weight for weight in self.row_weights]
+        for row, plot in enumerate(self.document_plots):
+            if not isinstance(plot, AnnotationPlot) or len(heights) == 1:
+                continue
+            minimum = min(plot.min_height, available * MAX_MIN_ANNOTATION_SHARE)
+            if heights[row] < minimum:
+                scale = (available - minimum) / (available - heights[row])
+                heights = [height * scale for height in heights]
+                heights[row] = minimum
+        return heights
 
     def toggle_plot(self, plot_type: PlotType):
         self.view_model.toggle_plot(plot_type)
@@ -337,6 +356,7 @@ class DocumentView(QWidget):
             )
             self.add_shared_context_menu_actions(annot_plot.getViewBox())
             annot_plot.set_shortcuts_active(self.isVisible())
+            annot_plot.minimum_height_changed.connect(self.apply_row_heights)
             self.graphics_widget.addItem(annot_plot, row=row, col=0)
             annot_plot.show()
             return [annot_plot]
