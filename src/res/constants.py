@@ -13,6 +13,8 @@ EXPORT_FOLDERS_KEY = "export_folders"
 FORMANTS_KEY = "formants"
 # Long recordings are measured over time a chunk of this many seconds at a time
 TIME_SERIES_CHUNK_SEC = 30
+# Audio analyzed each side of a chunk
+TIME_SERIES_MARGIN_SEC = 0.5
 # The source of each time-series pane, top to bottom
 TIME_SERIES_PLAN_KEY = "time_series"
 

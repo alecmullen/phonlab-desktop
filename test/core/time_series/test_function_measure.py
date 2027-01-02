@@ -18,6 +18,14 @@ def tone(seconds: float = 1.0) -> np.ndarray:
     return np.sin(2 * np.pi * 150 * t) * np.hanning(len(t))
 
 
+def voice(seconds: float = 1.0) -> np.ndarray:
+    """A 150 Hz tone with harmonics and a little noise, fading in and out"""
+    t = np.arange(int(seconds * FS)) / FS
+    x = sum(np.sin(2 * np.pi * 150 * k * t) / k for k in range(1, 20))
+    noise = np.random.default_rng(1).normal(0, 0.01, len(t))
+    return (x + noise) * (0.1 + np.hanning(len(t)))
+
+
 def track(x: np.ndarray, measure: FunctionMeasure) -> TimeSeries:
     merged = TimeSeries()
     for chunk in TrackTimeSeries()(x, FS, measure):
@@ -43,25 +51,20 @@ def test_get_f0_uses_the_step_given():
     assert np.median(np.diff(series.sec)) == pytest.approx(0.01)
 
 
-def test_get_f0_needs_two_periods_of_its_lowest_f0_each_side():
-    assert FunctionMeasure(
-        "get_f0", TimeSeriesOptions({"f0_min": 50})
-    ).margin_sec == pytest.approx(0.04)
-
-
+@pytest.mark.parametrize("function, level", [("get_f0", "rms")])
 def test_chunks_measure_as_the_whole_recording_would(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, function: str, level: str
 ):
-    # loud then quiet, in 1 s chunks: rms stays relative to the loudest sample
-    x = np.concatenate([tone(), tone() * 0.1, tone()])
-    whole = track(x, FunctionMeasure("get_f0"))
+    # loud then quiet, in 1 s chunks: levels stay relative to the recording's peak
+    x = np.concatenate([voice(), voice() * 0.1, voice()])
+    whole = track(x, FunctionMeasure(function))
 
     monkeypatch.setattr(track_time_series_module, "TIME_SERIES_CHUNK_SEC", 1)
-    chunked = track(x, FunctionMeasure("get_f0"))
+    chunked = track(x, FunctionMeasure(function))
 
     np.testing.assert_allclose(chunked.sec, whole.sec, atol=2e-6)
     np.testing.assert_allclose(chunked.columns["f0"], whole.columns["f0"], atol=1e-6)
-    np.testing.assert_allclose(chunked.columns["rms"], whole.columns["rms"], atol=0.01)
+    np.testing.assert_allclose(chunked.columns[level], whole.columns[level], atol=0.01)
 
 
 def test_voiced_only_masks_with_the_same_pitch_range(
@@ -69,8 +72,8 @@ def test_voiced_only_masks_with_the_same_pitch_range(
 ):
     calls = []
 
-    def fake_mask(df, x, fs, threshold, columns, f0_range):  # noqa: ANN001, ANN202
-        calls.append((threshold, columns, f0_range))
+    def fake_mask(df, x, fs, threshold, columns, f0_range, scale):  # noqa: ANN001, ANN202
+        calls.append((threshold, columns, f0_range, scale))
         return df
 
     monkeypatch.setattr(function_measure_module, "without_voiceless_frames", fake_mask)
@@ -80,7 +83,7 @@ def test_voiced_only_masks_with_the_same_pitch_range(
 
     track(tone(), FunctionMeasure("get_f0", options))
 
-    assert calls == [(0.7, ["f0", "rms", "c", "HNR"], (75, 300))]
+    assert calls == [(0.7, ["f0", "rms", "c", "HNR"], (75, 300), None)]
 
 
 def test_frames_become_a_series_in_time_order_with_numeric_columns_only():

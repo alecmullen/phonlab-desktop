@@ -55,13 +55,15 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict]]:
         (FormantOptions(preemphasis=0.9, speaker=FormantSpeakerType.SHORT), "IFC",
          {"preemph": 0.9, "speaker": 2}),
         (FormantOptions(FormantMethod.LPC, 0.9, order=12), "LPC",
-         {"preemph": 0.9, "order": 12, "step": 0.01, "length": 0.03}),
+         {"preemph": 0.9, "order": 12, "step": 0.01, "length": 0.03,
+          "scale": None}),
         (FormantOptions(FormantMethod.RLPC, 0.9, order=10, top_frequency=8000), "RLPC",
-         {"preemph": 0.9, "order": 10, "tf": 8000, "step": 0.01, "length": 0.03}),
+         {"preemph": 0.9, "order": 10, "tf": 8000, "step": 0.01, "length": 0.03,
+          "scale": None, "fix_polarity": False}),
         (FormantOptions(FormantMethod.TVLP, 0.95, order=-1, top_frequency=7000,
                         median_f0=120, length=0.1), "TVLP",
          {"preemph": 0.95, "order": -1, "tf": 7000, "f0median": 120,
-          "step": 0.01, "length": 0.1}),
+          "step": 0.01, "length": 0.1, "scale": None, "fix_polarity": False}),
         (FormantOptions(FormantMethod.DPPT, 0.0, delta_f=900), "DPPT",
          {"preemph": 0.0, "deltaF": 900, "step": 0.01, "length": 0.03}),
     ],
@@ -88,10 +90,7 @@ def order_calls(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
     monkeypatch.setattr(
         measure_formants_module.phon,
         "choose_order",
-        lambda x, fs, *length: (
-            recorded.append({"fs": fs, "length": length}) or 13,
-            0.1,
-        ),
+        lambda x, fs, *length: recorded.append({"fs": fs, "length": length}) or 13,
     )
     return recorded
 
@@ -102,7 +101,7 @@ def test_order_is_chosen_from_audio_prepared_as_lpc_formants_does(order_calls: l
     assert with_chosen_order(X, FS, options).order == 13
 
     assert order_calls == [
-        {"target_fs": 12000, "preemph": 0.9, "scale": True, "fix_polarity": False},
+        {"target_fs": 12000, "preemph": 0.9, "scale": None},
         {"fs": 12000, "length": (0.03,)},
     ]
 
@@ -116,7 +115,6 @@ def test_order_for_rlpc_and_tvlp_is_chosen_at_twice_the_top_frequency(
     assert with_chosen_order(X, FS, options).order == 13
 
     assert order_calls[0]["target_fs"] == 14000
-    assert order_calls[0]["fix_polarity"] is True
     # TVLP's long frames are not given to choose_order()
     assert order_calls[1]["length"] == (() if method == FormantMethod.TVLP else (0.03,))
 
@@ -141,7 +139,7 @@ def test_voiced_only_blanks_the_formants_of_voiceless_frames(
 ):
     vad_calls = []
 
-    def fake_vad(x: np.ndarray, fs: int, threshold: float) -> pd.DataFrame:
+    def fake_vad(x: np.ndarray, fs: int, threshold: float, scale: None) -> pd.DataFrame:
         vad_calls.append(threshold)
         return pd.DataFrame({"sec": [0.01, 0.02], "voiced": [True, False]})
 
@@ -160,7 +158,7 @@ def test_voiced_only_uses_the_voicing_threshold(
 ):
     thresholds = []
 
-    def fake_vad(x: np.ndarray, fs: int, threshold: float) -> pd.DataFrame:
+    def fake_vad(x: np.ndarray, fs: int, threshold: float, scale: None) -> pd.DataFrame:
         thresholds.append(threshold)
         return pd.DataFrame({"sec": [0.01, 0.02], "voiced": [True, True]})
 
@@ -196,7 +194,7 @@ def test_missing_formants_do_not_stop_voiced_only(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(
         measure_formants_module.phon,
         "VAD",
-        lambda x, fs, threshold: pd.DataFrame(
+        lambda x, fs, threshold, scale: pd.DataFrame(
             {"sec": [0.01, 0.02], "voiced": [False, True]}
         ),
     )

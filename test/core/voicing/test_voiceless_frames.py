@@ -47,10 +47,10 @@ def test_the_frames_given_are_not_changed(vad_calls: list[dict]):
 def test_vad_gets_the_threshold_and_its_own_pitch_range(vad_calls: list[dict]):
     without_voiceless_frames(frames(), X, FS, 0.6, ["f0"])
 
-    assert vad_calls == [{"threshold": 0.6}]
+    assert vad_calls == [{"threshold": 0.6, "scale": True}]
 
 
 def test_vad_looks_for_voicing_in_the_pitch_range_given(vad_calls: list[dict]):
     without_voiceless_frames(frames(), X, FS, 0.6, ["f0"], f0_range=(75, 300))
 
-    assert vad_calls == [{"f0_range": [75, 300], "threshold": 0.6}]
+    assert vad_calls == [{"f0_range": [75, 300], "threshold": 0.6, "scale": True}]

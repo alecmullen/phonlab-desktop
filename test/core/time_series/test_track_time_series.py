@@ -44,8 +44,11 @@ class FakeMeasure(SeriesMeasure):
     def attrs(self) -> dict[str, float]:
         return {"prepared": float(self.is_prepared)}
 
-    def prepare(self, x: np.ndarray, fs: int, first: np.ndarray) -> "FakeMeasure":
-        self.prepared_from.append(float(first[0]))
+    def prep_audio(self, x: np.ndarray, fs: int) -> np.ndarray:
+        return x  # keep the ramp as it is
+
+    def prepare(self, x: np.ndarray, fs: int) -> "FakeMeasure":
+        self.prepared_from.append(len(x) / fs)
         self.is_prepared = True
         return self
 
@@ -125,12 +128,12 @@ def test_priority_past_the_end_starts_at_the_last_chunk():
     assert round(chunks[0].sec[0]) == 6
 
 
-def test_the_measure_is_prepared_once_from_the_first_chunk_measured():
+def test_the_measure_is_prepared_once_from_the_whole_recording():
     measure = FakeMeasure()
 
     chunks = track(10, measure, priority_sec=7.0)
 
-    assert measure.prepared_from == [5.0]  # the chunk at 6 s, less the margin
+    assert measure.prepared_from == [10.0]  # all of it, once
     assert all(chunk.attrs == {"prepared": 1.0} for chunk in chunks)
 
 

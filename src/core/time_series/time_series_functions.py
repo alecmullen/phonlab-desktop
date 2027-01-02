@@ -14,22 +14,18 @@ Settings = Mapping[str, float]
 @dataclass(frozen=True)
 class SeriesFunction:
     """A phonlab function that measures audio over time. `run` takes (samples, fs,
-    settings) and returns a DataFrame with a `sec` column and a column per
-    measurement. `settings` describe what it can be asked; `ranges` name pairs of
-    them (low, high) put in order if given the wrong way round; `default_columns`
-    are the columns shown first."""
+    settings), the samples being part of a recording already scaled as a whole (so
+    phonlab is given `scale=None`), and returns a DataFrame with a `sec` column and a
+    column per measurement. `settings` describe what it can be asked; `ranges` name
+    pairs of them (low, high) put in order if given the wrong way round;
+    `default_columns` are the columns shown first."""
 
     run: Callable[[np.ndarray, int, Settings], pd.DataFrame]
     settings: tuple[SeriesSetting, ...] = ()
     ranges: tuple[tuple[str, str], ...] = ()
     default_columns: tuple[str, ...] = ()
-    # The time between frames, and the audio each side of a stretch that its
-    # edge frames need, for the settings given (see SeriesMeasure)
+    # The time between frames, for the settings given
     frame_step: Callable[[Settings], float] = lambda s: s.get("step", F0_STEP_SEC)
-    margin: Callable[[Settings], float] = lambda s: 0.0
-    # Columns in dB relative to the loudest sample of the audio measured, so a
-    # stretch measured alone must be corrected to the whole recording's
-    level_columns: tuple[str, ...] = ()
 
     def complete(self, values: Settings) -> dict[str, float]:
         """Every setting: those in `values` the function has, as its type and within
@@ -54,7 +50,7 @@ class SeriesFunction:
 TIME_SERIES_FUNCTIONS: dict[str, SeriesFunction] = {
     "get_f0": SeriesFunction(
         run=lambda x, fs, s: phon.get_f0(
-            x, fs, f0_range=[s["f0_min"], s["f0_max"]], step=s["step"]
+            x, fs, f0_range=[s["f0_min"], s["f0_max"]], step=s["step"], scale=None
         ),
         settings=(
             SeriesSetting("f0_min", "Lowest f0", F0_MIN_HZ, 20, 1000, "Hz"),
@@ -63,8 +59,5 @@ TIME_SERIES_FUNCTIONS: dict[str, SeriesFunction] = {
         ),
         ranges=(("f0_min", "f0_max"),),
         default_columns=("f0",),
-        # Each frame is three periods of the lowest f0 long, centered on its time
-        margin=lambda s: 2 / s["f0_min"],
-        level_columns=("rms",),
     ),
 }

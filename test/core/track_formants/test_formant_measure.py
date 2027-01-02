@@ -22,6 +22,14 @@ def short_chunks(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(track_time_series_module, "TIME_SERIES_CHUNK_SEC", 3)
 
 
+@pytest.fixture(autouse=True)
+def audio_as_it_is(monkeypatch: pytest.MonkeyPatch):
+    """Keep the ramp's samples, which say where in the file a segment starts"""
+    monkeypatch.setattr(
+        measure_formants_module.phon, "prep_audio", lambda x, fs, **kwargs: (x, fs)
+    )
+
+
 @pytest.fixture
 def ifc_calls(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
     """A fake IFC_formants that, like the real one, measures every 10 ms from
@@ -87,7 +95,13 @@ def lpc_calls(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
     calls = []
 
     def fake_lpc_formants(
-        x: np.ndarray, fs: int, preemph: float, order: int, step: float, length: float
+        x: np.ndarray,
+        fs: int,
+        preemph: float,
+        order: int,
+        step: float,
+        length: float,
+        scale: None,
     ) -> pd.DataFrame:
         calls.append({"start": x[0], "order": order})
         sec = np.arange(0.015, len(x) / fs - 0.015, 0.01)
@@ -95,11 +109,6 @@ def lpc_calls(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
         return pd.DataFrame({"sec": sec, "F1": f, "F2": f, "F3": f, "F4": f, "F5": f})
 
     monkeypatch.setattr(measure_formants_module.phon, "LPC_formants", fake_lpc_formants)
-    monkeypatch.setattr(
-        measure_formants_module.phon,
-        "prep_audio",
-        lambda x, fs, **kwargs: (x, fs),
-    )
     return calls
 
 
@@ -118,22 +127,22 @@ def test_frames_offset_from_the_grid_are_each_kept_by_one_chunk(
         assert chunk.names == ["F1", "F2", "F3", "F4"]  # F5 is dropped
 
 
-def test_automatic_order_is_chosen_once_from_the_first_chunk(
+def test_automatic_order_is_chosen_once_from_the_whole_recording(
     short_chunks: None,
     lpc_calls: list[dict],
     monkeypatch: pytest.MonkeyPatch,
 ):
     chosen_from = []
 
-    def fake_choose_order(x: np.ndarray, fs: int, length: float) -> tuple[int, float]:
-        chosen_from.append(x[0])
-        return 14, 0.5
+    def fake_choose_order(x: np.ndarray, fs: int, length: float) -> int:
+        chosen_from.append((x[0], len(x) / fs))
+        return 14
 
     monkeypatch.setattr(measure_formants_module.phon, "choose_order", fake_choose_order)
 
     track(10, FormantOptions(FormantMethod.LPC), 7.0)
 
-    assert chosen_from == [5.0]  # the chunk at 6 s, less a second of overlap
+    assert chosen_from == [(0.0, 10.0)]
     assert [call["order"] for call in lpc_calls] == [14, 14, 14, 14]
 
 

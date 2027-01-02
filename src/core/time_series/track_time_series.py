@@ -39,8 +39,8 @@ class TrackTimeSeries(UseCase[TimeSeries]):
         order = sorted(range(n_chunks), key=lambda k: (abs(k - first), k < first))
 
         PLAYBACK_GATE.wait_until_idle()
-        first_segment, _ = chunks.segment(x, fs, order[0])
-        measure = measure.prepare(x, fs, first_segment)
+        x = measure.prep_audio(x, fs)
+        measure = measure.prepare(x, fs)
 
         for k in order:
             PLAYBACK_GATE.wait_until_idle()

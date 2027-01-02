@@ -1,7 +1,6 @@
 import numpy as np
 import phonlab as phon
-from phonlab.acoustic.sgram_ import _typed_sgram  # no public equivalent yet
-from phonlab.utils.prep_audio_ import DEFAULT_PEAK
+from phonlab.acoustic.sgram_ import typed_sgram
 
 from core.spectrogram.entity.spectrogram_type import SpectrogramType
 from res.constants import (
@@ -39,18 +38,25 @@ def compute_typed_sgram(
     if sgram_type == SpectrogramType.FFT:
         return phon.compute_sgram(x, fs, window_size, step_size, order)
     if sgram_type == SpectrogramType.MULTITAPER:
-        t, f, sxx, _, _ = _typed_sgram(
+        t, f, sxx, _, _ = typed_sgram(
             x, fs, sgram_type, window_size, step_size, order=order, NW=nw
         )
         return t, f, sxx
     if sgram_type == SpectrogramType.LPC:
         # Here `order` sets only the FFT size; phonlab's own `order` is the LPC order
-        t, f, sxx, _, _ = _typed_sgram(
-            x, fs, sgram_type, window_size, step_size, nfft_order=order, order=lpc_order
+        t, f, sxx, _, _ = typed_sgram(
+            x,
+            fs,
+            sgram_type,
+            window_size,
+            step_size,
+            prep_scale=None,  # stay on the level of `x`, as the FFT type does
+            nfft_order=order,
+            order=lpc_order,
         )
-        return t, f, _restore_level(sxx, x)
+        return t, f, sxx
     if sgram_type == SpectrogramType.MEL:
-        t, f, sxx, _, _ = _typed_sgram(x, fs, sgram_type, None, step_size)
+        t, f, sxx, _, _ = typed_sgram(x, fs, sgram_type, None, step_size)
         return t, f, sxx
     return _cepstral_sgram(x, fs, window_size, step_size, order, lift)
 
@@ -77,12 +83,13 @@ def _cepstral_sgram(
     for start in range(0, len(x), segment):
         end = min(start + segment, len(x))
         first = max(start - pad, 0)
-        t, f, sxx, _, _ = _typed_sgram(
+        t, f, sxx, _, _ = typed_sgram(
             x[first : end + pad],
             fs,
             SpectrogramType.CEPSTRAL,
             window_size,
             step_size,
+            prep_scale=None,
             lift=lift,
         )
         frame = first // step + np.arange(len(t))  # index on the whole file's grid
@@ -95,18 +102,8 @@ def _cepstral_sgram(
             rows = np.linspace(0, len(f) - 1, n_rows).round().astype(int)
             freqs = f[rows]
         times.append(t[keep] + first / fs)
-        columns.append(_restore_level(sxx[rows][:, keep], x[first : end + pad]))
+        columns.append(sxx[rows][:, keep])
 
     if freqs is None:
         raise ValueError("There is no audio to make a spectrogram of")
     return np.concatenate(times), freqs, np.hstack(columns)
-
-
-def _restore_level(sxx: np.ndarray, x: np.ndarray) -> np.ndarray:
-    """The cepstral and LPC analyses scale their input to a fixed peak level, so
-    each call is on a level of its own. Put the decibels back on the level of `x`,
-    the way the FFT and multitaper types already are."""
-    peak = np.max(np.abs(x))
-    if peak == 0:
-        return sxx
-    return sxx + 20 * np.log10(peak / DEFAULT_PEAK)
