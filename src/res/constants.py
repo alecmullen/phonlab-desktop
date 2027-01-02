@@ -171,6 +171,10 @@ TALKER_TINTS = (
 )
 LABEL_FONT_FAMILY = "Arial"
 LABEL_FONT_SIZE = 16
+# Labels shrink with their tier, down to this size
+MIN_LABEL_FONT_SIZE = 10
+# The most of the plots' height that the annotation takes to keep its labels legible
+MAX_MIN_ANNOTATION_SHARE = 0.7
 SAME_NODE_PIXEL_THRESH = 7
 
 # -- Project Import --

@@ -11,8 +11,20 @@ from PyQt6.QtGui import (
     QTextOption,
 )
 
-from res.constants import LABEL_FONT_SIZE, POINT_LABEL_WIDTH
+from res.constants import LABEL_FONT_SIZE, MIN_LABEL_FONT_SIZE, POINT_LABEL_WIDTH
 from ui.annotation.state.annotation_label_state import AnnotationLabelState
+
+
+def fit_label_font(family: str, height: int) -> QFont:
+    """The largest font of `family`, within the label size limits, whose line fits
+    in `height` pixels"""
+    font = QFont(family, LABEL_FONT_SIZE)
+    while (
+        font.pointSize() > MIN_LABEL_FONT_SIZE
+        and QFontMetrics(font).lineSpacing() > height
+    ):
+        font.setPointSize(font.pointSize() - 1)
+    return font
 
 
 class EditableLabelItem(pg.TextItem):
@@ -40,9 +52,10 @@ class EditableLabelItem(pg.TextItem):
 
         text = " ".join(label.label.splitlines())
 
-        font = QFont(label.font, LABEL_FONT_SIZE)
+        font = fit_label_font(label.font, label_height)
         metrics = QFontMetrics(font)
-        num_lines = int(label_height / (metrics.lineSpacing() * 1.5))
+        # A short tier still shows one line rather than nothing
+        num_lines = max(1, int(label_height / (metrics.lineSpacing() * 1.5)))
         clipped_text = metrics.elidedText(
             text, Qt.TextElideMode.ElideRight, label_width * num_lines
         )

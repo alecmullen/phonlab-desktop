@@ -1,5 +1,7 @@
+import math
+
 import pyqtgraph as pg
-from PyQt6.QtCore import QPointF, Qt, QTimer, pyqtSlot
+from PyQt6.QtCore import QPointF, Qt, QTimer, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import (
     QFocusEvent,
     QFont,
@@ -11,7 +13,9 @@ from PyQt6.QtGui import (
 from PyQt6.QtWidgets import QGraphicsSceneMouseEvent, QWidget
 
 from res.constants import (
+    LABEL_HEIGHT_RATIO,
     LEFT_AXIS_WIDTH,
+    MIN_LABEL_FONT_SIZE,
     NODE_H_MARGIN,
     NODE_V_MARGIN,
     SAME_NODE_PIXEL_THRESH,
@@ -31,6 +35,8 @@ from ui.document.state.load_progress_state import LoadProgressState
 
 
 class AnnotationPlot(DocumentPlot):
+    minimum_height_changed = pyqtSignal()
+
     def __init__(
         self,
         view_model: AnnotationViewModel,
@@ -71,6 +77,10 @@ class AnnotationPlot(DocumentPlot):
         # What the plot shows, for the status bar
         self.annotation_state = AnnotationState()
         self.update_create_label_enabled()
+
+        self.min_height = 0
+        # Labels are sized in pixels, so are remade when the plot changes size
+        self.getViewBox().sigResized.connect(self.on_view_resized)
 
         self.toggle_loading_overlay(self.view_model.loading_state.is_loading)
 
@@ -204,6 +214,7 @@ class AnnotationPlot(DocumentPlot):
 
         self.visible_nodes = []
         self.visible_labels = []
+        self.update_minimum_height()
         if len(types) == 0:
             return
 
@@ -219,6 +230,35 @@ class AnnotationPlot(DocumentPlot):
         node_view = NodeView(self, self.visible_nodes, self.selected_node)
         node_view.setPos(0, 0)
         self.addItem(node_view)
+
+    def update_minimum_height(self):
+        """The height at which every tier still holds a line of the smallest font"""
+        types = self.annotation_state.types
+        min_height = 0
+        if types:
+            families = {label.font for type in types for label in type.labels}
+            line_height = max(
+                (
+                    QFontMetrics(QFont(family, MIN_LABEL_FONT_SIZE)).lineSpacing()
+                    for family in families
+                ),
+                default=0,
+            )
+            # The y range is a tier per row and the 0.1 margin below them
+            tiers_height = (len(types) + 0.1) * line_height / LABEL_HEIGHT_RATIO
+            min_height = math.ceil(tiers_height + self.getAxis("top").height())
+        if min_height != self.min_height:
+            self.min_height = min_height
+            self.minimum_height_changed.emit()
+
+    @pyqtSlot()
+    def on_view_resized(self):
+        # Remaking the labels would throw away an edit in progress
+        editing = self.label_view is not None and any(
+            item.text_at_edit_start is not None for item in self.label_view.label_items
+        )
+        if self.annotation_state.types and not editing:
+            self.populate(self.annotation_state)
 
     def unselect_node(self):
         self.selected_node = None
