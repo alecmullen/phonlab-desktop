@@ -131,6 +131,10 @@ FORMANT_VOICING_THRESHOLD = 0.5
 F0_MIN_HZ = 63
 F0_MAX_HZ = 400
 F0_STEP_SEC = 0.005
+# phon.CPP's defaults: the lowest f0, the step when it smooths in time, the window
+CPP_F0_MIN_HZ = 60
+CPP_SMOOTHED_STEP_SEC = 0.002
+CPP_LENGTH_SEC = 0.06
 # Usual names for the time column of a time-series file, in lower case
 TIME_COLUMN_NAMES = ("sec", "secs", "seconds", "time", "times", "t")
 # How far past the end of the audio the times of a time-series file may go

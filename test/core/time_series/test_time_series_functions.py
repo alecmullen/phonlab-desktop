@@ -50,3 +50,14 @@ def test_get_f0_is_described_with_its_pitch_range_and_step():
     assert [s.name for s in get_f0.settings] == ["f0_min", "f0_max", "step"]
     assert get_f0.complete({}) == {"f0_min": 63, "f0_max": 400, "step": 0.005}
     assert get_f0.default_columns == ("f0",)
+
+
+def test_cpp_is_described():
+    cpp = TIME_SERIES_FUNCTIONS["CPP"]
+    settings = cpp.complete({})
+
+    assert cpp.default_columns == ("cpp",)
+    assert settings["length"] == 0.06
+    # Smoothed, it measures every 2 ms whatever step is asked for
+    assert cpp.frame_step(settings) == 0.002
+    assert cpp.frame_step(settings | {"smooth": 0.0}) == settings["step"]

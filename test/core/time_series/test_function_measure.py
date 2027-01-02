@@ -51,7 +51,7 @@ def test_get_f0_uses_the_step_given():
     assert np.median(np.diff(series.sec)) == pytest.approx(0.01)
 
 
-@pytest.mark.parametrize("function, level", [("get_f0", "rms")])
+@pytest.mark.parametrize("function, level", [("get_f0", "rms"), ("CPP", "cpp")])
 def test_chunks_measure_as_the_whole_recording_would(
     monkeypatch: pytest.MonkeyPatch, function: str, level: str
 ):
@@ -94,3 +94,21 @@ def test_frames_become_a_series_in_time_order_with_numeric_columns_only():
     assert series.sec.tolist() == [0.1, 0.2]
     assert series.names == ["f0"]
     assert series.columns["f0"].tolist() == [110.0, 120.0]
+
+
+def pulses(f0: float = 150.0) -> np.ndarray:
+    """A second of a pulse train: a voice-like source with harmonics, which a
+    cepstrum needs to find a period"""
+    x = np.zeros(FS)
+    x[:: round(FS / f0)] = 1.0
+    return x
+
+
+def test_cpp_measures_a_pulse_trains_pitch():
+    series = track(pulses(), FunctionMeasure("CPP"))
+
+    assert series.names == ["f0", "cpp"]
+    middle = series.values_at(0.5)
+    assert middle is not None
+    assert abs(middle["f0"] - 150) < 5
+    assert np.median(np.diff(series.sec)) == pytest.approx(0.002)
