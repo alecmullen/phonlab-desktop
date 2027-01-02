@@ -59,7 +59,7 @@ def test_the_pane_says_while_it_is_computing(qtbot: QtBot):
     assert "Computing phon.get_f0" in plot.center_label.text
 
 
-def test_the_source_menu_offers_get_f0_files_and_multichannel_to_come(
+def test_the_source_menu_offers_functions_files_and_multichannel_to_come(
     qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
 ):
     plot = make_plot()
@@ -75,14 +75,15 @@ def test_the_source_menu_offers_get_f0_files_and_multichannel_to_come(
     actions = [a for a in plot.source_menu.actions() if not a.isSeparator()]
     assert [a.text() for a in actions] == [
         "phon.get_f0…",
+        "phon.CPP…",
         "f0_txt: s1_f0.txt",
         "From file…",
         "Multichannel data (coming later)",
     ]
-    assert [a.isChecked() for a in actions[:2]] == [True, False]
-    assert not actions[3].isEnabled()
+    assert [a.isChecked() for a in actions[:3]] == [True, False, False]
+    assert not actions[4].isEnabled()
 
-    actions[1].trigger()
+    actions[2].trigger()
 
     assert plot.view_model.state.source == TimeSeriesSourceState(
         "f0_txt", "/p/s1_f0.txt"
